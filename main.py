@@ -5,6 +5,7 @@ from pydantic import BaseModel
 import sqlite3
 import hashlib
 import requests
+import json
 from bs4 import BeautifulSoup
 
 app = FastAPI(title="Мой Первый Стартап")
@@ -117,7 +118,27 @@ def parse_url(req: ParseRequest):
         
         if price_element:
             clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
-            advice = "Отличная книга! Я бы рекомендовал её к покупке, если вы любите поэзию."
+            
+            # --- ЗАПРОС К ЛОКАЛЬНОМУ ИИ (OLLAMA) ---
+            ai_url = "http://localhost:11434/api/generate"
+            prompt = f"Ты эксперт по книгам. Пользователь хочет купить книгу '{title}' за {clean_price} фунтов. Стоит ли она этих денег? Дай очень краткий и четкий ответ (максимум 3 предложения)."
+            
+            payload = {
+                "model": "llama3.2",
+                "prompt": prompt,
+                "stream": False
+            }
+            
+            try:
+                # Отправляем запрос к Ollama
+                ai_response = requests.post(ai_url, json=payload, timeout=60)
+                if ai_response.status_code == 200:
+                    advice = ai_response.json()["response"]
+                else:
+                    advice = "ИИ не смог ответить. Попробуйте позже."
+            except Exception:
+                advice = "Ошибка подключения к ИИ. Убедитесь, что Ollama запущена."
+            
             return {"title": title, "price": clean_price, "advice": advice}
         else:
             return JSONResponse(content={"error": "Не удалось найти цену"}, status_code=400)
