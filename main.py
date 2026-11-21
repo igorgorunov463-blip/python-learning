@@ -60,3 +60,65 @@ def create_user(user: UserCreate):
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
+# --- СТРАНИЦА ВХОДА ---
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return templates.TemplateResponse(request=request, name="login.html")
+
+# --- API ДЛЯ ПРОВЕРКИ ПАРОЛЯ ---
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+from fastapi import Response # Добавь это в самый верх, если нет
+
+# ... (код выше) ...
+
+@app.post("/login")
+def login_user(user: UserLogin, response: Response):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    
+    cursor.execute("SELECT * FROM users WHERE email = ?", (user.email,))
+    db_user = cursor.fetchone()
+    conn.close()
+
+    if db_user:
+        input_hash = hash_password(user.password)
+        if input_hash == db_user["password_hash"]:
+            # Устанавливаем куки (сессию) на 1 час
+            response.set_cookie(key="user_id", value=str(db_user["id"]), max_age=3600)
+            return {"message": f"Добро пожаловать, {db_user['name']}!"}
+    
+    return JSONResponse(content={"error": "Неверный email или пароль"}, status_code=401)
+
+# И добавь маршрут для самого кабинета:
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page(request: Request):
+    # Проверяем, есть ли у пользователя куки (то есть он вошел)
+    user_id = request.cookies.get("user_id")
+    if not user_id:
+        # Если нет — отправляем на страницу входа
+        return HTMLResponse(content="<h1>Вы не авторизованы! <a href='/login'>Войти</a></h1>", status_code=401)
+    
+    # Если куки есть — показываем кабинет
+    return templates.TemplateResponse(request=request, name="dashboard.html")
+    
+    # Ищем пользователя по email
+    cursor.execute("SELECT * FROM users WHERE email = ?", (user.email,))
+    db_user = cursor.fetchone()
+    conn.close()
+
+    # Если пользователь найден
+    if db_user:
+        # Хешируем пароль, который он ввел, и сравниваем с тем, что в базе
+        input_hash = hash_password(user.password)
+        if input_hash == db_user["password_hash"]:
+            return {"message": f"Добро пожаловать, {db_user['name']}!"}
+    
+    # Если не найден или пароль не совпал
+    return JSONResponse(
+        content={"error": "Неверный email или пароль"}, 
+        status_code=401,
+        media_type="application/json; charset=utf-8"
+    )
