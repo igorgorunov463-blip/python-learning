@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Парсер цен</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f4f9; padding: 50px; text-align: center; }
+        .card { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: inline-block; width: 400px; }
+        h1 { color: #333; }
+        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background-color: #007BFF; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        #result { margin-top: 20px; text-align: left; }
+        .price { font-size: 24px; font-weight: bold; color: #28a745; }
+        .ai-advice { margin-top: 15px; padding: 15px; background-color: #e9ecef; border-radius: 5px; font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>🔍 Парсер цен</h1>
+        <p>Вставь ссылку на товар с сайта books.toscrape.com</p>
+        <input type="text" id="url" placeholder="http://books.toscrape.com/...">
+        <button onclick="parsePrice()">Узнать цену и совет ИИ</button>
+        <div id="result"></div>
+    </div>
+
+    <script>
+        async function parsePrice() {
+            const url = document.getElementById('url').value;
+            const resultDiv = document.getElementById('result');
+
+            if (!url.startsWith('http')) {
+                resultDiv.innerHTML = '<p style="color:red;">Ошибка: ссылка должна начинаться с http</p>';
+                return;
+            }
+
+            resultDiv.innerHTML = '<p>Парсим данные и спрашиваем ИИ... ⏳</p>';
+
+            try {
+                const response = await fetch('/parse', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <p><strong>Книга:</strong> ${data.title}</p>
+                        <p>Цена: <span class="price">£${data.price}</span></p>
+                        <div class="ai-advice">
+                            <strong>🤖 Совет ИИ:</strong><br>
+                            ${data.advice}
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `<p style="color:red;">Ошибка: ${data.error}</p>`;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `<p style="color:red;">Ошибка соединения</p>`;
+            }
+        }
+    </script>
+</body>
+</html>
