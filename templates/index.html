@@ -69,6 +69,8 @@
         <h2>Регистрация</h2>
         <input type="text" id="name" placeholder="Ваше имя" required>
         <input type="email" id="email" placeholder="Email" required>
+        <!-- ДОБАВЛЕНО ПОЛЕ ПАРОЛЯ -->
+        <input type="password" id="password" placeholder="Пароль" required>
         <button onclick="register()">Зарегистрироваться</button>
         <div id="message"></div>
     </div>
@@ -77,9 +79,10 @@
         async function register() {
             const name = document.getElementById('name').value;
             const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
             const messageDiv = document.getElementById('message');
 
-            if (!name || !email) {
+            if (!name || !email || !password) {
                 messageDiv.className = 'error';
                 messageDiv.innerText = 'Пожалуйста, заполните все поля!';
                 return;
@@ -92,7 +95,8 @@
                 const response = await fetch('/users', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name: name, email: email })
+                    // ТЕПЕРЬ МЫ ОТПРАВЛЯЕМ И ПАРОЛЬ ТОЖЕ
+                    body: JSON.stringify({ name: name, email: email, password: password })
                 });
 
                 const result = await response.json();
@@ -102,6 +106,7 @@
                     messageDiv.innerText = result.message || 'Успешно!';
                     document.getElementById('name').value = '';
                     document.getElementById('email').value = '';
+                    document.getElementById('password').value = '';
                 } else {
                     messageDiv.className = 'error';
                     messageDiv.innerText = result.error || 'Ошибка регистрации';
