@@ -1,27 +1,26 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <title>Парсер цен</title>
-    <style>
-        body { font-family: Arial, sans-serif; background-color: #f4f4f9; padding: 50px; text-align: center; }
-        .card { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display: inline-block; width: 400px; }
-        h1 { color: #333; }
-        input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
-        button { width: 100%; padding: 12px; background-color: #007BFF; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        button:hover { background-color: #0056b3; }
-        #result { margin-top: 20px; text-align: left; }
-        .price { font-size: 24px; font-weight: bold; color: #28a745; }
-        .ai-advice { margin-top: 15px; padding: 15px; background-color: #e9ecef; border-radius: 5px; font-style: italic; }
-    </style>
+    <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body>
-    <div class="card">
-        <h1>🔍 Парсер цен</h1>
-        <p>Вставь ссылку на товар с сайта books.toscrape.com</p>
-        <input type="text" id="url" placeholder="http://books.toscrape.com/...">
-        <button onclick="parsePrice()">Узнать цену и совет ИИ</button>
-        <div id="result"></div>
+<body class="bg-black text-white flex items-center justify-center min-h-screen p-4 font-sans">
+    <div class="bg-zinc-900 p-8 rounded-2xl shadow-2xl w-full max-w-lg border border-zinc-800">
+        <h1 class="text-3xl font-bold text-blue-400 mb-2">🔍 Парсер цен</h1>
+        <p class="text-zinc-400 mb-6 text-sm">Вставь ссылку на книгу с сайта books.toscrape.com</p>
+        
+        <div class="space-y-4">
+            <input type="text" id="url" placeholder="http://books.toscrape.com/..." class="w-full p-3 bg-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-white placeholder-zinc-500">
+            <button onclick="parsePrice()" class="w-full p-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold transition">Узнать цену и совет ИИ</button>
+        </div>
+        
+        <div id="result" class="mt-6 space-y-4"></div>
+        
+        <div class="mt-8 text-center">
+            <a href="/dashboard" class="text-zinc-400 hover:text-white text-sm transition">← Назад в кабинет</a>
+        </div>
     </div>
 
     <script>
@@ -30,11 +29,11 @@
             const resultDiv = document.getElementById('result');
 
             if (!url.startsWith('http')) {
-                resultDiv.innerHTML = '<p style="color:red;">Ошибка: ссылка должна начинаться с http</p>';
+                resultDiv.innerHTML = '<p class="text-red-500 font-bold">Ошибка: ссылка должна начинаться с http</p>';
                 return;
             }
 
-            resultDiv.innerHTML = '<p>Парсим данные и спрашиваем ИИ... ⏳</p>';
+            resultDiv.innerHTML = '<p class="text-zinc-400 animate-pulse">Парсим данные и спрашиваем ИИ... ⏳</p>';
 
             try {
                 const response = await fetch('/parse', {
@@ -47,18 +46,22 @@
 
                 if (response.ok) {
                     resultDiv.innerHTML = `
-                        <p><strong>Книга:</strong> ${data.title}</p>
-                        <p>Цена: <span class="price">£${data.price}</span></p>
-                        <div class="ai-advice">
-                            <strong>🤖 Совет ИИ:</strong><br>
-                            ${data.advice}
+                        <div class="bg-zinc-800 p-4 rounded-lg border border-zinc-700">
+                            <p class="text-zinc-400 text-sm">Книга:</p>
+                            <p class="font-bold text-lg mb-2">${data.title}</p>
+                            <p class="text-zinc-400 text-sm">Цена:</p>
+                            <p class="text-2xl font-bold text-green-400">£${data.price}</p>
+                        </div>
+                        <div class="bg-blue-900/20 p-4 rounded-lg border border-blue-900/50">
+                            <p class="text-blue-400 font-bold mb-1">🤖 Совет ИИ:</p>
+                            <p class="text-zinc-300 text-sm italic">${data.advice}</p>
                         </div>
                     `;
                 } else {
-                    resultDiv.innerHTML = `<p style="color:red;">Ошибка: ${data.error}</p>`;
+                    resultDiv.innerHTML = `<p class="text-red-500 font-bold">Ошибка: ${data.error}</p>`;
                 }
             } catch (error) {
-                resultDiv.innerHTML = `<p style="color:red;">Ошибка соединения</p>`;
+                resultDiv.innerHTML = `<p class="text-red-500 font-bold">Ошибка соединения</p>`;
             }
         }
     </script>

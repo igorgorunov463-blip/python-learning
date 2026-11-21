@@ -1,78 +1,29 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Мой Стартап - Регистрация</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
-            margin: 0;
-        }
-        .container {
-            background: white;
-            padding: 40px;
-            border-radius: 15px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-            width: 350px;
-        }
-        h2 {
-            text-align: center;
-            color: #333;
-            margin-bottom: 30px;
-        }
-        input {
-            width: 100%;
-            padding: 12px;
-            margin: 10px 0;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            box-sizing: border-box;
-            font-size: 16px;
-        }
-        input:focus {
-            outline: none;
-            border-color: #667eea;
-        }
-        button {
-            width: 100%;
-            padding: 12px;
-            background-color: #667eea;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 18px;
-            font-weight: bold;
-            margin-top: 10px;
-            transition: background 0.3s;
-        }
-        button:hover {
-            background-color: #5a6fd6;
-        }
-        #message {
-            text-align: center;
-            margin-top: 20px;
-            font-weight: bold;
-        }
-        .success { color: #28a745; }
-        .error { color: #dc3545; }
-    </style>
+    <title>Регистрация - Мой Стартап</title>
+    <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body>
-    <div class="container">
-        <h2>Регистрация</h2>
-        <input type="text" id="name" placeholder="Ваше имя" required>
-        <input type="email" id="email" placeholder="Email" required>
-        <!-- ДОБАВЛЕНО ПОЛЕ ПАРОЛЯ -->
-        <input type="password" id="password" placeholder="Пароль" required>
-        <button onclick="register()">Зарегистрироваться</button>
-        <div id="message"></div>
+<body class="bg-black text-white flex items-center justify-center h-screen font-sans">
+    <div class="bg-zinc-900 p-8 rounded-2xl shadow-2xl w-96 border border-zinc-800">
+        <h2 class="text-3xl font-bold text-center mb-6 text-purple-400">Регистрация</h2>
+        
+        <div class="space-y-4">
+            <input type="text" id="name" placeholder="Ваше имя" class="w-full p-3 bg-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-white placeholder-zinc-500" required>
+            <input type="email" id="email" placeholder="Email" class="w-full p-3 bg-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-white placeholder-zinc-500" required>
+            <input type="password" id="password" placeholder="Пароль" class="w-full p-3 bg-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-white placeholder-zinc-500" required>
+            
+            <button onclick="register()" class="w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition duration-200">Создать аккаунт</button>
+        </div>
+        
+        <div id="message" class="text-center mt-4 font-semibold"></div>
+        
+        <p class="text-center mt-6 text-zinc-400 text-sm">
+            Уже есть аккаунт? <a href="/login" class="text-purple-400 hover:underline">Войти</a>
+        </p>
     </div>
 
     <script>
@@ -83,37 +34,34 @@
             const messageDiv = document.getElementById('message');
 
             if (!name || !email || !password) {
-                messageDiv.className = 'error';
-                messageDiv.innerText = 'Пожалуйста, заполните все поля!';
+                messageDiv.className = 'text-center mt-4 font-semibold text-red-500';
+                messageDiv.innerText = 'Заполните все поля!';
                 return;
             }
 
             messageDiv.innerText = 'Отправка...';
-            messageDiv.className = '';
+            messageDiv.className = 'text-center mt-4 font-semibold text-zinc-400';
 
             try {
                 const response = await fetch('/users', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    // ТЕПЕРЬ МЫ ОТПРАВЛЯЕМ И ПАРОЛЬ ТОЖЕ
                     body: JSON.stringify({ name: name, email: email, password: password })
                 });
 
                 const result = await response.json();
 
                 if (response.ok) {
-                    messageDiv.className = 'success';
+                    messageDiv.className = 'text-center mt-4 font-semibold text-green-500';
                     messageDiv.innerText = result.message || 'Успешно!';
-                    document.getElementById('name').value = '';
-                    document.getElementById('email').value = '';
-                    document.getElementById('password').value = '';
+                    setTimeout(() => { window.location.href = '/login'; }, 1500);
                 } else {
-                    messageDiv.className = 'error';
+                    messageDiv.className = 'text-center mt-4 font-semibold text-red-500';
                     messageDiv.innerText = result.error || 'Ошибка регистрации';
                 }
             } catch (error) {
-                messageDiv.className = 'error';
-                messageDiv.innerText = 'Ошибка соединения с сервером';
+                messageDiv.className = 'text-center mt-4 font-semibold text-red-500';
+                messageDiv.innerText = 'Ошибка соединения';
             }
         }
     </script>
