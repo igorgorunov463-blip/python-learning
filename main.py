@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -113,35 +115,94 @@ def parse_url(req: ParseRequest):
         
         price_element = soup.find("p", class_="price_color")
         title_element = soup.find("h1")
-        
         title = title_element.get_text(strip=True) if title_element else "Неизвестная книга"
         
         if price_element:
             clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
+            current_price = float(clean_price)
             
-            # --- ЗАПРОС К ЛОКАЛЬНОМУ ИИ (OLLAMA) ---
+            # --- СОХРАНЯЕМ ЦЕНУ В БАЗУ ---
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            
+            # Узнаем прошлую цену (если она была)
+            cursor.execute("SELECT price FROM price_history WHERE url = ? ORDER BY date DESC LIMIT 1", (req.url,))
+            last_record = cursor.fetchone()
+            last_price = last_record["price"] if last_record else None
+            
+            # Записываем новую цену
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute("INSERT INTO price_history (url, price, date) VALUES (?, ?, ?)", (req.url, current_price, now))
+            conn.commit()
+            conn.close()
+            
+            # --- ФОРМИРУЕМ СОВЕТ ДЛЯ ИИ ---
+            if last_price:
+                if current_price < last_price:
+                    price_status = f"Цена УПАЛА с {last_price} до {current_price}!"
+                elif current_price > last_price:
+                    price_status = f"Цена ВЫРОСЛА с {last_price} до {current_price}."
+                else:
+                    price_status = f"Цена не изменилась ({current_price})."
+            else:
+                price_status = "Это первое отслеживание цены."
+
             ai_url = "http://localhost:11434/api/generate"
-            prompt = f"Ты эксперт по книгам. Пользователь хочет купить книгу '{title}' за {clean_price} фунтов. Стоит ли она этих денег? Дай очень краткий и четкий ответ (максимум 3 предложения)."
+            prompt = f"Ты эксперт по книгам. Книга '{title}'. {price_status} Стоит ли её покупать? Дай краткий ответ (до 3 предложений)."
             
-            payload = {
-                "model": "llama3.2",
-                "prompt": prompt,
-                "stream": False
-            }
+            payload = {"model": "llama3.2", "prompt": prompt, "stream": False}
             
             try:
-                # Отправляем запрос к Ollama
                 ai_response = requests.post(ai_url, json=payload, timeout=60)
-                if ai_response.status_code == 200:
-                    advice = ai_response.json()["response"]
-                else:
-                    advice = "ИИ не смог ответить. Попробуйте позже."
+                advice = ai_response.json()["response"] if ai_response.status_code == 200 else "ИИ не ответил."
             except Exception:
-                advice = "Ошибка подключения к ИИ. Убедитесь, что Ollama запущена."
+                advice = "Ошибка подключения к ИИ."
             
-            return {"title": title, "price": clean_price, "advice": advice}
+            return {
+                "title": title, 
+                "price": clean_price, 
+                "last_price": last_price,
+                "advice": advice
+            }
         else:
             return JSONResponse(content={"error": "Не удалось найти цену"}, status_code=400)
             
     except Exception as e:
-        return JSONResponse(content={"error": str(e)}, status_code=500)
+        return JSONResponse(content={"error": str(e)}, status_code=500)# --- СОХРАНЕНИЕ ТОВАРА ---
+class TrackRequest(BaseModel):
+    url: str
+    title: str
+
+@app.post("/track")
+def track_item(req: TrackRequest, request: Request):
+    user_id = request.cookies.get("user_id")
+    if not user_id:
+        return JSONResponse(content={"error": "Не авторизован"}, status_code=401)
+        
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    # Проверяем, нет ли уже такой ссылки у этого пользователя
+    cursor.execute("SELECT id FROM tracked_items WHERE user_id = ? AND url = ?", (user_id, req.url))
+    if cursor.fetchone():
+        conn.close()
+        return {"message": "Этот товар уже отслеживается"}
+        
+    cursor.execute("INSERT INTO tracked_items (user_id, url, title) VALUES (?, ?, ?)", (user_id, req.url, req.title))
+    conn.commit()
+    conn.close()
+    return {"message": "Товар добавлен в отслеживание!"}
+
+# --- ПОЛУЧЕНИЕ СПИСКА ТОВАРОВ ---
+@app.get("/my-items", response_class=HTMLResponse)
+def my_items_page(request: Request):
+    user_id = request.cookies.get("user_id")
+    if not user_id:
+        return RedirectResponse(url="/login")
+        
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM tracked_items WHERE user_id = ?", (user_id,))
+    items = cursor.fetchall()
+    conn.close()
+    
+    return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})

@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -18,8 +17,9 @@
         
         <div id="result" class="mt-6 space-y-4"></div>
         
-        <div class="mt-8 text-center">
-            <a href="/dashboard" class="text-zinc-400 hover:text-white text-sm transition">← Назад в кабинет</a>
+        <div class="mt-8 text-center flex justify-between">
+            <a href="/my-items" class="text-blue-400 hover:text-blue-300 text-sm transition">📋 Мои товары</a>
+            <a href="/dashboard" class="text-zinc-400 hover:text-white text-sm transition">← В кабинет</a>
         </div>
     </div>
 
@@ -51,6 +51,10 @@
                             <p class="font-bold text-lg mb-2">${data.title}</p>
                             <p class="text-zinc-400 text-sm">Цена:</p>
                             <p class="text-2xl font-bold text-green-400">£${data.price}</p>
+                            
+                            <button onclick="trackItem('${url}', '${data.title.replace(/'/g, "\\'")}')" class="mt-4 w-full p-2 bg-green-600 hover:bg-green-500 rounded-lg font-bold transition">
+                                ➕ Отслеживать этот товар
+                            </button>
                         </div>
                         <div class="bg-blue-900/20 p-4 rounded-lg border border-blue-900/50">
                             <p class="text-blue-400 font-bold mb-1">🤖 Совет ИИ:</p>
@@ -62,6 +66,20 @@
                 }
             } catch (error) {
                 resultDiv.innerHTML = `<p class="text-red-500 font-bold">Ошибка соединения</p>`;
+            }
+        }
+
+        async function trackItem(url, title) {
+            try {
+                const response = await fetch('/track', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url, title: title })
+                });
+                const data = await response.json();
+                alert(data.message);
+            } catch (error) {
+                alert('Ошибка при добавлении');
             }
         }
     </script>
