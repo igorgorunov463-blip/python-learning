@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Скелет на видео</title>
+    <style>
+        body { background: #111; color: white; text-align: center; font-family: sans-serif; padding: 20px; }
+        .container { position: relative; display: inline-block; }
+        video { border: 2px solid #007bff; border-radius: 10px; transform: scaleX(-1); }
+        canvas { position: absolute; top: 0; left: 0; transform: scaleX(-1); }
+        button { margin-top: 20px; padding: 10px 20px; font-size: 18px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Распознавание скелета</h1>
+    <p>Нажми кнопку, чтобы включить камеру и найти скелет</p>
+    <button onclick="startCamera()">Включить камеру и скелет</button>
+    <br><br>
+    
+    <div class="container">
+        <video id="video" autoplay playsinline width="640" height="480"></video>
+        <canvas id="canvas" width="640" height="480"></canvas>
+    </div>
+
+    <!-- Подключаем библиотеки MediaPipe из интернета -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+    <script>
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        let camera = null;
+
+        async function startCamera() {
+            try {
+                // Запрашиваем камеру
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                videoElement.srcObject = stream;
+
+                // Инициализируем MediaPipe Pose
+                const pose = new Pose({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+                });
+
+                pose.setOptions({
+                    modelComplexity: 1,
+                    smoothLandmarks: true,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                // Эта функция срабатывает каждый раз, когда MediaPipe находит позу
+                pose.onResults((results) => {
+                    canvasCtx.save();
+                    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+                    
+                    // Рисуем видео на канвасе (чтобы не было рассинхрона)
+                    canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+                    // Рисуем скелет
+                    if (results.poseLandmarks) {
+                        drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS,
+                            {color: '#00FF00', lineWidth: 4});
+                        drawLandmarks(canvasCtx, results.poseLandmarks,
+                            {color: '#FF0000', lineWidth: 2, radius: 4});
+                    }
+                    canvasCtx.restore();
+                });
+
+                // Запускаем цикл: видео -> MediaPipe
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        await pose.send({image: videoElement});
+                    },
+                    width: 640,
+                    height: 480
+                });
+                camera.start();
+
+            } catch (error) {
+                console.error("Ошибка:", error);
+                alert("Не удалось запустить камеру или MediaPipe.");
+            }
+        }
+    </script>
+</body>
+</html>
