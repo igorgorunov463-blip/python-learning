@@ -35,7 +35,7 @@
 
         async function startCamera() {
             try {
-                // Запрашиваем камеру
+                // Запрашиваем доступ к камере
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 videoElement.srcObject = stream;
 
@@ -56,15 +56,19 @@
                     canvasCtx.save();
                     canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
                     
-                    // Рисуем видео на канвасе (чтобы не было рассинхрона)
+                    // Рисуем видео на канвасе
                     canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
-                    // Рисуем скелет
+                    // Если найден скелет — рисуем точки и линии
                     if (results.poseLandmarks) {
                         drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS,
                             {color: '#00FF00', lineWidth: 4});
                         drawLandmarks(canvasCtx, results.poseLandmarks,
                             {color: '#FF0000', lineWidth: 2, radius: 4});
+
+                        // Выводим координаты носа (точка 0) в консоль
+                        const nose = results.poseLandmarks[0];
+                        console.log(`Нос: X=${nose.x.toFixed(3)}, Y=${nose.y.toFixed(3)}, Z=${nose.z.toFixed(3)}`);
                     }
                     canvasCtx.restore();
                 });
