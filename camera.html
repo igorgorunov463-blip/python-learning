@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Тест камеры</title>
+    <style>
+        body { background: #111; color: white; text-align: center; font-family: sans-serif; padding: 20px; }
+        video { width: 640px; height: 480px; border: 2px solid #007bff; border-radius: 10px; transform: scaleX(-1); /* Зеркалим видео для удобства */ }
+        button { margin-top: 20px; padding: 10px 20px; font-size: 18px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Тест веб-камеры</h1>
+    <p>Нажми кнопку, чтобы включить камеру</p>
+    <button onclick="startCamera()">Включить камеру</button>
+    <br><br>
+    <video id="video" autoplay playsinline></video>
+
+    <script>
+        async function startCamera() {
+            try {
+                // Запрашиваем доступ к камере у браузера
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                
+                // Находим элемент <video> на странице
+                const videoElement = document.getElementById('video');
+                
+                // Передаем поток с камеры в этот элемент
+                videoElement.srcObject = stream;
+                
+                console.log("Камера успешно включена!");
+            } catch (error) {
+                console.error("Ошибка доступа к камере:", error);
+                alert("Не удалось получить доступ к камере. Разрешите доступ в настройках браузера.");
+            }
+        }
+    </script>
+</body>
+</html>
