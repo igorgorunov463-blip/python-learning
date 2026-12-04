@@ -6,12 +6,31 @@
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; }
+        .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 300px; }
         .status { color: #00ff00; font-weight: bold; font-size: 18px; }
         .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
-        input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 200px; }
-        button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+        input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
+        button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
+        
+        /* Стили для плашки с подсказками */
+        #hints-container {
+            display: none;
+            background: rgba(220, 38, 38, 0.9); /* Красный фон */
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #ff0000;
+            margin-top: 20px;
+            animation: pulse 2s infinite;
+        }
+        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: white; }
+        #hints-list { margin: 0; padding-left: 20px; font-size: 16px; color: white; }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
     </style>
 </head>
 <body>
@@ -19,11 +38,17 @@
 
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Инструктор</h1>
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div>
             <input type="text" id="roomInput" placeholder="Введите ID (room_1234)">
             <button onclick="connectToRoom()">Подключиться</button>
         </div>
         <div id="status" class="waiting" style="margin-top: 15px;">Статус: Ожидание ввода ID...</div>
+        
+        <!-- Блок для вывода подсказок -->
+        <div id="hints-container">
+            <h3>⚠️ Внимание:</h3>
+            <ul id="hints-list"></ul>
+        </div>
     </div>
 
     <!-- Three.js -->
@@ -39,7 +64,6 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-        // Освещение
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         scene.add(ambientLight);
         const dirLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -53,7 +77,6 @@
         const joints = {};
         const bones = [];
 
-        // Создаем сферы для суставов
         for (let i = 0; i < 33; i++) {
             const geometry = new THREE.SphereGeometry(0.1, 16, 16);
             const sphere = new THREE.Mesh(geometry, jointMaterial);
@@ -62,7 +85,6 @@
             joints[i] = sphere;
         }
 
-        // Связи (кости)
         const connections = [
             [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
             [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
@@ -77,14 +99,12 @@
             bones.push({ line: line, pair: pair });
         });
 
-        // Цикл рендера
         function animate() {
             requestAnimationFrame(animate);
             renderer.render(scene, camera);
         }
         animate();
 
-        // Обработка изменения размера окна
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
@@ -115,16 +135,26 @@
                 const data = await response.json();
                 
                 if (data && data.data) {
-                    document.getElementById('status').innerText = "Статус: Ученик в сети! (" + currentRoom + ")";
+                    document.getElementById('status').innerText = "Статус: Ученик в сети!";
                     document.getElementById('status').className = "status";
                     update3DModel(data.data);
+
+                    // Обновление плашки с подсказками
+                    const hintsContainer = document.getElementById('hints-container');
+                    const hintsList = document.getElementById('hints-list');
+                    
+                    if (data.hints && data.hints.length > 0) {
+                        hintsContainer.style.display = 'block';
+                        hintsList.innerHTML = data.hints.map(h => `<li>${h}</li>`).join('');
+                    } else {
+                        hintsContainer.style.display = 'none';
+                    }
                 }
             } catch (e) {
                 console.log("Ошибка получения:", e);
             }
         }
 
-        // Запускаем опрос сервера каждые 100 мс (10 раз в секунду)
         setInterval(fetchSkeleton, 100);
 
         function update3DModel(landmarks) {
@@ -133,7 +163,6 @@
                     const lm = landmarks[i];
                     joints[i].visible = true;
                     
-                    // Масштабируем координаты
                     const x = (lm.x - 0.5) * 3;
                     const y = -(lm.y - 0.5) * 3; 
                     const z = lm.z * 3;

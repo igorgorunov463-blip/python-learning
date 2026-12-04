@@ -149,7 +149,58 @@ class SkeletonData(BaseModel):
     landmarks: list
 
 @app.post("/update_skeleton")
+@app.post("/update_skeleton")
 def update_skeleton(data: SkeletonData):
+    global rooms
+    room_id = data.room_id
+    
+    if room_id not in rooms:
+        rooms[room_id] = {"data": None, "rep_count": 0, "right_arm_up": False, "last_move_time": datetime.now()}
+        
+    rooms[room_id]["data"] = data.landmarks
+    rooms[room_id]["last_move_time"] = datetime.now()
+    
+    landmarks = data.landmarks
+    hints = [] # Здесь будем собирать подсказки
+    
+    if len(landmarks) > 16:
+        right_shoulder = landmarks[12]
+        right_wrist = landmarks[16]
+        left_shoulder = landmarks[11]
+        left_wrist = landmarks[15]
+        
+        # Проверка: рука ниже плеча
+        is_right_up = right_wrist["y"] < right_shoulder["y"]
+        is_left_up = left_wrist["y"] < left_shoulder["y"]
+        
+        if not is_right_up and not is_left_up:
+            hints.append("Поднимите руки выше плеч")
+            
+        # Логика повторений (как было)
+        if is_right_up and not rooms[room_id]["right_arm_up"]:
+            rooms[room_id]["right_arm_up"] = True
+            rooms[room_id]["rep_count"] += 1
+        elif not is_right_up and rooms[room_id]["right_arm_up"]:
+            rooms[room_id]["right_arm_up"] = False
+            
+    # Проверка: ученик отстает (не двигался больше 5 секунд)
+    time_diff = (datetime.now() - rooms[room_id]["last_move_time"]).total_seconds()
+    if time_diff > 5: # Если прошло больше 5 секунд
+        # (Здесь мы просто имитируем, в реальности нужно сравнивать с предыдущим кадром)
+        pass
+
+    rooms[room_id]["hints"] = hints
+    return {"status": "ok"}
+
+@app.get("/get_skeleton/{room_id}")
+def get_skeleton(room_id: str):
+    if room_id in rooms:
+        return {
+            "data": rooms[room_id]["data"],
+            "rep_count": rooms[room_id]["rep_count"],
+            "hints": rooms[room_id].get("hints", [])
+        }
+    return {"data": None, "rep_count": 0, "hints": []}
     global rooms
     room_id = data.room_id
     
