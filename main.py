@@ -8,13 +8,12 @@ import hashlib
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime
+import random
+import string
 
 app = FastAPI(title="Avatar Mode Startup")
 
-# Подключаем папку с шаблонами
 templates = Jinja2Templates(directory="templates")
-
-# Разрешаем отдавать статические файлы (HTML, JS) из текущей папки
 app.mount("/static", StaticFiles(directory="."), name="static")
 
 # --- БАЗА ДАННЫХ ---
@@ -26,12 +25,12 @@ def get_db_connection():
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
 
-# --- ГЛАВНАЯ (ЛЕНДИНГ) ---
+# --- ГЛАВНАЯ ---
 @app.get("/", response_class=HTMLResponse)
 def read_root(request: Request):
     return templates.TemplateResponse(request=request, name="landing.html")
 
-# --- РЕГИСТРАЦИЯ ---
+# --- РЕГИСТРАЦИЯ И ВХОД ---
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
@@ -59,7 +58,6 @@ def create_user(user: UserCreate):
     finally:
         conn.close()
 
-# --- ВХОД И ВЫХОД ---
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse(request=request, name="login.html")
@@ -90,7 +88,6 @@ def logout():
     response.delete_cookie("user_id")
     return response
 
-# --- ЛИЧНЫЙ КАБИНЕТ ---
 @app.get("/dashboard", response_class=HTMLResponse)
 def dashboard_page(request: Request):
     user_id = request.cookies.get("user_id")
@@ -141,27 +138,48 @@ def my_items_page(request: Request):
     conn.close()
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})
 
-# --- AVATAR MODE (СИСТЕМА КОМНАТ) ---
-rooms = {} # Хранилище для данных всех комнат
+# --- СИСТЕМА КОМНАТ (БЕЗ РЕГИСТРАЦИИ УЧЕНИКА) ---
+active_rooms = {} 
+
+@app.post("/create_room")
+def create_room(request: Request):
+    user_id = request.cookies.get("user_id")
+    if not user_id:
+        return JSONResponse(content={"error": "Не авторизован"}, status_code=401)
+    
+    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
+    active_rooms[room_id] = {"instructor_id": user_id, "created_at": datetime.now()}
+    
+    return {"room_id": room_id, "link": f"/join/{room_id}"}
+
+@app.get("/join/{room_id}", response_class=HTMLResponse)
+def join_room(request: Request, room_id: str):
+    if room_id not in active_rooms:
+        return HTMLResponse(content="<h1>Комната не найдена или занятие уже закончилось.</h1><a href='/'>На главную</a>", status_code=404)
+    return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
+
+# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА И ПОДСКАЗКИ) ---
+latest_skeleton = {"data": None}
+exercise_state = {"right_arm_up": False, "rep_count": 0, "last_move_time": datetime.now()}
 
 class SkeletonData(BaseModel):
     room_id: str
     landmarks: list
 
 @app.post("/update_skeleton")
-@app.post("/update_skeleton")
 def update_skeleton(data: SkeletonData):
-    global rooms
+    global active_rooms
     room_id = data.room_id
     
-    if room_id not in rooms:
-        rooms[room_id] = {"data": None, "rep_count": 0, "right_arm_up": False, "last_move_time": datetime.now()}
+    # Создаем комнату, если ее нет
+    if room_id not in active_rooms:
+        active_rooms[room_id] = {}
         
-    rooms[room_id]["data"] = data.landmarks
-    rooms[room_id]["last_move_time"] = datetime.now()
+    active_rooms[room_id]["data"] = data.landmarks
+    active_rooms[room_id]["last_move_time"] = datetime.now()
     
     landmarks = data.landmarks
-    hints = [] # Здесь будем собирать подсказки
+    hints = []
     
     if len(landmarks) > 16:
         right_shoulder = landmarks[12]
@@ -169,100 +187,34 @@ def update_skeleton(data: SkeletonData):
         left_shoulder = landmarks[11]
         left_wrist = landmarks[15]
         
-        # Проверка: рука ниже плеча
         is_right_up = right_wrist["y"] < right_shoulder["y"]
         is_left_up = left_wrist["y"] < left_shoulder["y"]
         
+        # Подсказка: руки опущены
         if not is_right_up and not is_left_up:
             hints.append("Поднимите руки выше плеч")
             
-        # Логика повторений (как было)
-        if is_right_up and not rooms[room_id]["right_arm_up"]:
-            rooms[room_id]["right_arm_up"] = True
-            rooms[room_id]["rep_count"] += 1
-        elif not is_right_up and rooms[room_id]["right_arm_up"]:
-            rooms[room_id]["right_arm_up"] = False
-            
-    # Проверка: ученик отстает (не двигался больше 5 секунд)
-    time_diff = (datetime.now() - rooms[room_id]["last_move_time"]).total_seconds()
-    if time_diff > 5: # Если прошло больше 5 секунд
-        # (Здесь мы просто имитируем, в реальности нужно сравнивать с предыдущим кадром)
-        pass
+        # Счетчик повторений
+        if is_right_up and not active_rooms[room_id].get("right_arm_up", False):
+            active_rooms[room_id]["right_arm_up"] = True
+            active_rooms[room_id]["rep_count"] = active_rooms[room_id].get("rep_count", 0) + 1
+        elif not is_right_up and active_rooms[room_id].get("right_arm_up", False):
+            active_rooms[room_id]["right_arm_up"] = False
 
-    rooms[room_id]["hints"] = hints
+    active_rooms[room_id]["hints"] = hints
     return {"status": "ok"}
 
 @app.get("/get_skeleton/{room_id}")
 def get_skeleton(room_id: str):
-    if room_id in rooms:
+    if room_id in active_rooms:
+        room = active_rooms[room_id]
         return {
-            "data": rooms[room_id]["data"],
-            "rep_count": rooms[room_id]["rep_count"],
-            "hints": rooms[room_id].get("hints", [])
+            "data": room.get("data"),
+            "rep_count": room.get("rep_count", 0),
+            "hints": room.get("hints", []),
+            "arm_up": room.get("right_arm_up", False)
         }
-    return {"data": None, "rep_count": 0, "hints": []}
-    global rooms
-    room_id = data.room_id
-    
-    if room_id not in rooms:
-        rooms[room_id] = {"data": None, "rep_count": 0, "right_arm_up": False}
-        
-    rooms[room_id]["data"] = data.landmarks
-    
-    # Логика подсчета
-    landmarks = data.landmarks
-    if len(landmarks) > 16:
-        right_shoulder = landmarks[12]
-        right_wrist = landmarks[16]
-        is_arm_up = right_wrist["y"] < right_shoulder["y"]
-        
-        if is_arm_up and not rooms[room_id]["right_arm_up"]:
-            rooms[room_id]["right_arm_up"] = True
-            rooms[room_id]["rep_count"] += 1
-        elif not is_arm_up and rooms[room_id]["right_arm_up"]:
-            rooms[room_id]["right_arm_up"] = False
-
-    return {"status": "ok"}
-
-@app.get("/get_skeleton/{room_id}")
-def get_skeleton(room_id: str):
-    if room_id in rooms:
-        return {
-            "data": rooms[room_id]["data"],
-            "rep_count": rooms[room_id]["rep_count"],
-            "arm_up": rooms[room_id]["right_arm_up"]
-        }
-    return {"data": None, "rep_count": 0, "arm_up": False}
-
-class SkeletonData(BaseModel):
-    landmarks: list
-
-@app.post("/update_skeleton")
-def update_skeleton(data: SkeletonData):
-    global latest_skeleton, exercise_state
-    latest_skeleton["data"] = data.landmarks
-    
-    landmarks = data.landmarks
-    if len(landmarks) > 16:
-        right_shoulder = landmarks[12]
-        right_wrist = landmarks[16]
-        is_arm_up = right_wrist["y"] < right_shoulder["y"]
-        
-        if is_arm_up and not exercise_state["right_arm_up"]:
-            exercise_state["right_arm_up"] = True
-            exercise_state["rep_count"] += 1
-        elif not is_arm_up and exercise_state["right_arm_up"]:
-            exercise_state["right_arm_up"] = False
-
-    return {"status": "ok"}
-
-@app.get("/get_skeleton")
-def get_skeleton():
-    return {
-        "data": latest_skeleton["data"],
-        "rep_count": exercise_state["rep_count"],
-        "arm_up": exercise_state["right_arm_up"]
-    }
+    return {"data": None, "rep_count": 0, "hints": [], "arm_up": False}
 
 @app.post("/save_result")
 def save_result():
@@ -289,30 +241,3 @@ def history_page(request: Request):
     results = cursor.fetchall()
     conn.close()
     return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
-# --- СИСТЕМА КОМНАТ (БЕЗ РЕГИСТРАЦИИ УЧЕНИКА) ---
-import random
-import string
-
-# Временное хранилище комнат (потом перенесем в базу)
-active_rooms = {} 
-
-@app.post("/create_room")
-def create_room(request: Request):
-    user_id = request.cookies.get("user_id")
-    if not user_id:
-        return JSONResponse(content={"error": "Не авторизован"}, status_code=401)
-    
-    # Генерируем случайный ID (например, room_ABC123)
-    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
-    active_rooms[room_id] = {"instructor_id": user_id, "created_at": datetime.now()}
-    
-    return {"room_id": room_id, "link": f"/join/{room_id}"}
-
-@app.get("/join/{room_id}", response_class=HTMLResponse)
-def join_room(request: Request, room_id: str):
-    # Проверяем, существует ли такая комната
-    if room_id not in active_rooms:
-        return HTMLResponse(content="<h1>Комната не найдена или занятие уже закончилось.</h1><a href='/'>На главную</a>", status_code=404)
-    
-    # Отдаем страницу ученика (мы создадим её следующим шагом)
-    return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
