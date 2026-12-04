@@ -68,9 +68,9 @@
         });
 
         // Медленное вращение сцены для красоты (инструктору можно)
-        function animate() {
+                function animate() {
             requestAnimationFrame(animate);
-            scene.rotation.y += 0.002; 
+            // scene.rotation.y += 0.002;
             renderer.render(scene, camera);
         }
         animate();
