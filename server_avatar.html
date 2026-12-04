@@ -25,6 +25,14 @@
 
         <div class="panel">
             <h2>Инструктор</h2>
+                    <div class="panel">
+            <h2>Инструктор</h2>
+            <canvas id="canvasInstructor" width="320" height="240"></canvas>
+            <p id="status">Статус: Ожидание данных...</p>
+            <!-- ДОБАВЬ ЭТУ СТРОКУ -->
+            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
+            <p id="armState" style="color: #ffc107;">Рука опущена</p>
+        </div>
             <canvas id="canvasInstructor" width="320" height="240"></canvas>
             <p id="status">Статус: Ожидание данных...</p>
         </div>
@@ -83,7 +91,7 @@
         }
 
         // --- ЛОГИКА ИНСТРУКТОРА (ПОЛУЧЕНИЕ) ---
-        async function fetchSkeleton() {
+                async function fetchSkeleton() {
             try {
                 const response = await fetch('/get_skeleton');
                 const data = await response.json();
@@ -91,6 +99,12 @@
                 if (data.data) {
                     document.getElementById('status').innerText = "Статус: Получаем данные!";
                     document.getElementById('status').style.color = "#28a745";
+                    
+                    // ОБНОВЛЯЕМ СЧЕТЧИК
+                    document.getElementById('repCount').innerText = data.rep_count;
+                    document.getElementById('armState').innerText = data.arm_up ? "Рука ПОДНЯТА" : "Рука опущена";
+                    document.getElementById('armState').style.color = data.arm_up ? "#00ff00" : "#ffc107";
+
                     drawSkeleton(ctxInstructor, data.data, canvasInstructor.width, canvasInstructor.height);
                 }
             } catch (e) {

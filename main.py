@@ -169,18 +169,42 @@ def my_items_page(request: Request):
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})
 
 
-# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА ЧЕРЕЗ СЕРВЕР) ---
+# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА И АНАЛИЗ) ---
 latest_skeleton = {"data": None}
+exercise_state = {"right_arm_up": False, "rep_count": 0} # Состояние упражнения
 
 class SkeletonData(BaseModel):
     landmarks: list
 
 @app.post("/update_skeleton")
 def update_skeleton(data: SkeletonData):
-    global latest_skeleton
+    global latest_skeleton, exercise_state
     latest_skeleton["data"] = data.landmarks
+    
+    # --- ЛОГИКА ПОДСЧЕТА ПОВТОРЕНИЙ ---
+    landmarks = data.landmarks
+    if len(landmarks) > 16:
+        right_shoulder = landmarks[12]
+        right_wrist = landmarks[16]
+        
+        # В MediaPipe Y растет вниз. Значит, если запястье МЕНЬШЕ плеча, оно выше.
+        is_arm_up = right_wrist["y"] < right_shoulder["y"]
+        
+        if is_arm_up and not exercise_state["right_arm_up"]:
+            # Рука только что поднялась
+            exercise_state["right_arm_up"] = True
+            exercise_state["rep_count"] += 1
+            print(f"✅ Засчитано повторение! Всего: {exercise_state['rep_count']}")
+        elif not is_arm_up and exercise_state["right_arm_up"]:
+            # Рука опустилась
+            exercise_state["right_arm_up"] = False
+
     return {"status": "ok"}
 
 @app.get("/get_skeleton")
 def get_skeleton():
-    return latest_skeleton
+    return {
+        "data": latest_skeleton["data"],
+        "rep_count": exercise_state["rep_count"],
+        "arm_up": exercise_state["right_arm_up"]
+    }
