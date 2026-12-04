@@ -5,41 +5,40 @@
     <title>Личный кабинет</title>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-black text-white flex items-center justify-center h-screen font-sans">
+<body class="bg-black text-white flex items-center justify-center min-h-screen font-sans p-4">
     <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md w-full">
-        <h1 class="text-4xl font-bold text-green-400 mb-4">Успех!</h1>
-        <p class="text-zinc-300 mb-8">Вы вошли в систему. Добро пожаловать в личный кабинет.</p>
+        <h1 class="text-4xl font-bold text-green-400 mb-4">Кабинет Инструктора</h1>
+        <p class="text-zinc-300 mb-8">Создайте занятие и отправьте ссылку ученику.</p>
         
         <div class="space-y-4">
-            <!-- Кнопка 1 -->
-            <a href="/parser" class="block w-full p-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold transition mb-2">
-                🔍 Парсер цен
-            </a>
-            
-                        <!-- Новая кнопка -->
-            <button onclick="createRoom()" id="createRoomBtn" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition mb-2 text-white">
-                🎥 Создать занятие (для ученика)
+            <!-- Кнопка создания комнаты -->
+            <button onclick="createRoom()" id="createRoomBtn" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition text-white">
+                🎥 Создать новое занятие
             </button>
             
             <!-- Контейнер для ссылки (скрыт по умолчанию) -->
-            <div id="roomLinkContainer" class="hidden mt-4 p-4 bg-zinc-800 rounded-lg border border-zinc-700">
-                <p class="text-sm text-zinc-400 mb-2">Ссылка для ученика (отправьте её):</p>
+            <div id="roomLinkContainer" class="hidden mt-4 p-4 bg-zinc-800 rounded-lg border border-zinc-700 text-left">
+                <p class="text-sm text-zinc-400 mb-2">1. Отправьте эту ссылку ученику:</p>
                 <input type="text" id="roomLinkInput" readonly class="w-full p-2 bg-zinc-900 text-green-400 rounded border border-zinc-700 text-sm mb-2">
-                <button onclick="copyLink()" class="w-full p-2 bg-zinc-700 hover:bg-zinc-600 rounded text-white text-sm">Скопировать ссылку</button>
+                <button onclick="copyLink()" class="w-full p-2 bg-zinc-700 hover:bg-zinc-600 rounded text-white text-sm transition">Скопировать ссылку</button>
+                
+                <hr class="border-zinc-700 my-4">
+                
+                <p class="text-sm text-zinc-400 mb-2">2. Когда ученик подключится, откройте его аватар:</p>
+                <!-- Кнопка перехода к Инструктору -->
+                <a href="#" id="openLessonBtn" class="block w-full p-2 bg-green-600 hover:bg-green-500 rounded text-white text-center font-bold transition">
+                    🚀 Открыть 3D-Аватар Ученика
+                </a>
             </div>
             
-            <!-- Кнопка 3 -->
-            <a href="/history" class="block w-full p-3 bg-zinc-700 hover:bg-zinc-600 rounded-lg font-bold transition mb-2">
-                📊 История занятий
-            </a>
-            
-            <!-- Кнопка Выйти -->
+            <!-- Кнопка выхода -->
             <a href="/logout" class="block w-full p-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold transition mt-6">
                 🚪 Выйти
             </a>
         </div>
     </div>
-        <script>
+
+    <script>
         async function createRoom() {
             const btn = document.getElementById('createRoomBtn');
             btn.innerText = "Создание...";
@@ -54,8 +53,13 @@
                     const fullLink = window.location.origin + data.link;
                     document.getElementById('roomLinkContainer').classList.remove('hidden');
                     document.getElementById('roomLinkInput').value = fullLink;
+                    
+                    // Настраиваем кнопку Инструктора
+                    document.getElementById('openLessonBtn').href = `/static/instructor_3d.html?room=${data.room_id}`;
+                    
                     btn.innerText = "Занятие создано!";
                     btn.classList.replace('bg-purple-600', 'bg-green-600');
+                    btn.classList.replace('hover:bg-purple-500', 'hover:bg-green-500');
                 } else {
                     alert("Ошибка создания комнаты");
                     btn.innerText = "Создать занятие";
@@ -72,7 +76,7 @@
             const input = document.getElementById('roomLinkInput');
             input.select();
             document.execCommand('copy');
-            alert('Ссылка скопирована!');
+            alert('Ссылка скопирована! Отправьте её ученику.');
         }
     </script>
 </body>
