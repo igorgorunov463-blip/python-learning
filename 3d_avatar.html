@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>3D Avatar Mode</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; color: white; font-family: sans-serif; }
+        #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
+        .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.8); padding: 20px; border-radius: 10px; border: 1px solid #444; }
+        video { display: none; }
+        canvas#videoCanvas { display: none; }
+        button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        #status { color: #ffc107; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <div class="ui-panel">
+        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode</h1>
+        <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
+        <div id="status">Статус: Ожидание...</div>
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="videoCanvas"></canvas>
+
+    <!-- MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls для вращения камеры мышкой (опционально) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- ИНИЦИАЛИЗАЦИЯ THREE.JS ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 5;
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Освещение
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(10, 10, 10);
+        scene.add(dirLight);
+
+        // Материал для сфер (суставов) - светящийся зеленый
+        const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+        // Материал для костей (линий) - синий
+        const boneMaterial = new THREE.LineBasicMaterial({ color: 0x0000ff, linewidth: 3 });
+
+        // Хранилище для 3D-объектов
+        const joints = {};
+        const bones = [];
+
+        // Создаем сферы для суставов
+        for (let i = 0; i < 33; i++) {
+            const geometry = new THREE.SphereGeometry(0.05, 16, 16);
+            const sphere = new THREE.Mesh(geometry, jointMaterial);
+            sphere.visible = false;
+            scene.add(sphere);
+            joints[i] = sphere;
+        }
+
+        // Соединения (кости) - индексы из MediaPipe
+        const connections = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]];
+        
+        // Создаем линии для костей
+        connections.forEach(pair => {
+            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+            const line = new THREE.Line(geometry, boneMaterial);
+            line.visible = false;
+            scene.add(line);
+            bones.push({ line: line, pair: pair });
+        });
+
+        // --- АНИМАЦИЯ ---
+        function animate() {
+            requestAnimationFrame(animate);
+            // Вращаем всю сцену для красоты (медленно)
+            scene.rotation.y += 0.005;
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Обработка изменения размера окна
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- ЛОГИКА MEDIAPIPE И СЕРВЕРА ---
+        const video = document.getElementById('video');
+        let isSending = false;
+
+        async function startStudent() {
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('status').innerText = "Загрузка камеры...";
+            document.getElementById('status').style.color = "#ffc107";
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+
+                const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
+                pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+                pose.onResults((results) => {
+                    if (results.poseLandmarks) {
+                        // Если мы не отправляем данные, отправляем их на сервер (раз в 100мс)
+                        if (!isSending) {
+                            isSending = true;
+                            fetch('/update_skeleton', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ landmarks: results.poseLandmarks })
+                            }).then(() => { isSending = false; }).catch(e => { isSending = false; });
+                        }
+                    }
+                });
+
+                const cameraUtils = new Camera(video, {
+                    onFrame: async () => { await pose.send({image: video}); },
+                    width: 640, height: 480
+                });
+                cameraUtils.start();
+                
+                document.getElementById('status').innerText = "Статус: Отправка данных...";
+                document.getElementById('status').style.color = "#28a745";
+
+                // Запускаем цикл получения данных с сервера
+                setInterval(fetchSkeleton, 100);
+
+            } catch (e) {
+                document.getElementById('status').innerText = "Ошибка камеры: " + e.message;
+                document.getElementById('status').style.color = "#dc3545";
+            }
+        }
+
+        async function fetchSkeleton() {
+            try {
+                const response = await fetch('/get_skeleton');
+                const data = await response.json();
+                
+                if (data.data) {
+                    update3DModel(data.data);
+                }
+            } catch (e) {
+                console.log("Ошибка получения:", e);
+            }
+        }
+
+        function update3DModel(landmarks) {
+            // Обновляем позиции суставов
+            for (let i = 0; i < 33; i++) {
+                if (landmarks[i]) {
+                    const lm = landmarks[i];
+                    joints[i].visible = true;
+                    // Масштабируем и центрируем координаты
+                    // MediaPipe: X (0..1 слева-направо), Y (0..1 сверху-вниз), Z (глубина)
+                    // Three.js: центр в 0, Y растет вверх.
+                    const x = (lm.x - 0.5) * 5;
+                    const y = -(lm.y - 0.5) * 5; // Инвертируем Y
+                    const z = lm.z * 5;
+
+                    joints[i].position.set(x, y, z);
+                } else {
+                    joints[i].visible = false;
+                }
+            }
+
+            // Обновляем линии (кости)
+            bones.forEach(bone => {
+                const p1 = joints[bone.pair[0]].position;
+                const p2 = joints[bone.pair[1]].position;
+                
+                if (joints[bone.pair[0]].visible && joints[bone.pair[1]].visible) {
+                    bone.line.visible = true;
+                    const points = [p1, p2];
+                    bone.line.geometry.setFromPoints(points);
+                } else {
+                    bone.line.visible = false;
+                }
+            });
+        }
+    </script>
+</body>
+</html>
