@@ -3,15 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <title>Avatar Mode (Server)</title>
-    <style>
-        body { background: #111; color: white; font-family: sans-serif; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        <style>
+        body { background: #111; color: white; font-family: sans-serif; padding: 10px; display: flex; flex-direction: column; align-items: center; }
         .controls { margin-bottom: 20px; text-align: center; }
-        .container { display: flex; gap: 20px; }
-        .panel { background: #222; padding: 15px; border-radius: 10px; border: 1px solid #444; }
+        
+        /* Главное изменение: flex-wrap позволяет панелям переноситься на новую строку */
+        .container { display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; width: 100%; max-width: 800px; }
+        
+        .panel { background: #222; padding: 15px; border-radius: 10px; border: 1px solid #444; flex: 1 1 300px; /* Панель занимает минимум 300px, но может растягиваться */ max-width: 400px; box-sizing: border-box; }
+        
         video { display: none; }
-        canvas { background: #000; border: 2px solid #007bff; border-radius: 10px; }
-        button { padding: 10px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; }
+        
+        /* Канвас (видео) теперь будет подстраиваться под ширину панели */
+        canvas { background: #000; border: 2px solid #007bff; border-radius: 10px; width: 100%; height: auto; }
+        
+        button { padding: 12px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; width: 100%; font-size: 16px; }
         .status { font-weight: bold; color: #ffc107; margin-top: 10px; }
+        
+        /* Стили для ссылок, чтобы они были удобными на телефоне */
+        .nav-links a { display: block; margin-top: 10px; color: #007bff; text-decoration: underline; }
     </style>
 </head>
 <body>
@@ -29,13 +39,21 @@
             <canvas id="canvasStudent" width="320" height="240"></canvas>
         </div>
 
-        <!-- Панель Инструктора -->
+               <!-- Панель Инструктора -->
         <div class="panel">
             <h2>Инструктор</h2>
             <canvas id="canvasInstructor" width="320" height="240"></canvas>
             <p id="status" class="status">Статус: Ожидание данных...</p>
             <h3 style="color: #00ff00; font-size: 24px; margin-top: 10px;">Повторений: <span id="repCount">0</span></h3>
             <p id="armState" style="color: #ffc107;">Рука опущена</p>
+            
+            <div class="nav-links">
+                <a href="/history">📊 Посмотреть историю занятий</a>
+                <a href="/dashboard">← В личный кабинет</a>
+            </div>
+
+            <button onclick="saveResult()" style="background: #007bff; margin-top: 15px;">Сохранить результат</button>
+        </div>
             
             <!-- ССЫЛКА НА ИСТОРИЮ -->
                          <a href="/dashboard" style="display: block; margin-top: 10px; color: #28a745; text-decoration: underline;">← В личный кабинет</a>
