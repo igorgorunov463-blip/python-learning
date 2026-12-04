@@ -16,7 +16,7 @@
         /* Стили для плашки с подсказками */
         #hints-container {
             display: none;
-            background: rgba(220, 38, 38, 0.9); /* Красный фон */
+            background: rgba(220, 38, 38, 0.9);
             padding: 15px;
             border-radius: 8px;
             border: 2px solid #ff0000;
@@ -24,13 +24,17 @@
             animation: pulse 2s infinite;
         }
         #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: white; }
-        #hints-list { margin: 0; padding-left: 20px; font-size: 16px; color: white; }
+        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: white; font-weight: bold; }
         
         @keyframes pulse {
             0% { opacity: 1; }
-            50% { opacity: 0.7; }
+            50% { opacity: 0.8; }
             100% { opacity: 1; }
         }
+
+        /* Стили для метрик */
+        .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
+        .metric-value { color: #00ff00; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -48,6 +52,12 @@
         <div id="hints-container">
             <h3>⚠️ Внимание:</h3>
             <ul id="hints-list"></ul>
+        </div>
+
+        <!-- Блок метрик -->
+        <div class="metrics">
+            <div>FPS: <span id="fpsDisplay" class="metric-value">0</span></div>
+            <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
         </div>
     </div>
 
@@ -70,7 +80,6 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        // Материалы (голубые суставы и фиолетовые кости, чтобы отличать от ученика)
         const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff }); 
         const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00ff, linewidth: 3 });
 
@@ -127,13 +136,30 @@
             }
         }
 
+        // --- МЕТРИКИ (FPS И ЗАДЕРЖКА) ---
+        let frames = 0;
+        let lastTime = performance.now();
+
+        setInterval(() => {
+            const now = performance.now();
+            const fps = Math.round((frames * 1000) / (now - lastTime));
+            document.getElementById('fpsDisplay').innerText = fps;
+            frames = 0;
+            lastTime = now;
+        }, 1000);
+
         async function fetchSkeleton() {
             if (!isConnected) return; 
+
+            const start = performance.now();
 
             try {
                 const response = await fetch('/get_skeleton/' + currentRoom);
                 const data = await response.json();
                 
+                const end = performance.now();
+                document.getElementById('latencyDisplay').innerText = Math.round(end - start);
+
                 if (data && data.data) {
                     document.getElementById('status').innerText = "Статус: Ученик в сети!";
                     document.getElementById('status').className = "status";
@@ -158,6 +184,8 @@
         setInterval(fetchSkeleton, 100);
 
         function update3DModel(landmarks) {
+            frames++; // Считаем кадры для FPS
+
             for (let i = 0; i < 33; i++) {
                 if (landmarks[i]) {
                     const lm = landmarks[i];

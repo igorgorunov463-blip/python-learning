@@ -20,7 +20,7 @@
     <!-- Главный экран -->
     <header class="text-center py-20 px-4">
         <h1 class="text-5xl md:text-6xl font-extrabold mb-6 leading-tight">
-            Приватные онлайн-занятия<br>
+            Онлайн-занятия<br>
             <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">без включения камеры</span>
         </h1>
         <p class="text-xl text-gray-400 max-w-2xl mx-auto mb-10">
@@ -31,17 +31,45 @@
         </a>
     </header>
 
-    <!-- Преимущества -->
+    <!-- Как это работает (Новый блок) -->
+    <section class="max-w-4xl mx-auto py-20 px-4">
+        <h2 class="text-3xl font-bold text-center mb-12">Как это работает</h2>
+        <div class="space-y-8">
+            <div class="flex items-center gap-6 bg-zinc-900 p-6 rounded-2xl border border-zinc-800">
+                <div class="text-4xl bg-blue-900/50 p-4 rounded-full">1️⃣</div>
+                <div>
+                    <h3 class="text-xl font-bold mb-2">Инструктор создает занятие</h3>
+                    <p class="text-gray-400">В личном кабинете нажимает одну кнопку и получает ссылку-приглашение.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-6 bg-zinc-900 p-6 rounded-2xl border border-zinc-800">
+                <div class="text-4xl bg-purple-900/50 p-4 rounded-full">2️⃣</div>
+                <div>
+                    <h3 class="text-xl font-bold mb-2">Ученик заходит по ссылке</h3>
+                    <p class="text-gray-400">Без регистрации и паролей. Просто нажимает «Разрешить камеру» и готов заниматься.</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-6 bg-zinc-900 p-6 rounded-2xl border border-zinc-800">
+                <div class="text-4xl bg-green-900/50 p-4 rounded-full">3️⃣</div>
+                <div>
+                    <h3 class="text-xl font-bold mb-2">Инструктор видит аватар</h3>
+                    <p class="text-gray-400">Видео не покидает устройство ученика. Инструктор видит только 3D-скелет и получает подсказки.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Преимущества (Обновленный текст) -->
     <section class="max-w-6xl mx-auto py-20 px-4 grid md:grid-cols-3 gap-8">
         <div class="bg-zinc-900 p-8 rounded-2xl border border-zinc-800">
             <div class="text-4xl mb-4">🛡️</div>
-            <h3 class="text-xl font-bold mb-2">100% Приватность</h3>
-            <p class="text-gray-400">Видео не покидает ваше устройство. Инструктор видит только скелет. Вы можете заниматься даже в пижаме.</p>
+            <h3 class="text-xl font-bold mb-2">Видео остается у вас</h3>
+            <p class="text-gray-400">Изображение с камеры обрабатывается прямо в браузере. На сервер уходят только координаты скелета.</p>
         </div>
         <div class="bg-zinc-900 p-8 rounded-2xl border border-zinc-800">
             <div class="text-4xl mb-4">🤖</div>
-            <h3 class="text-xl font-bold mb-2">Искусственный интеллект</h3>
-            <p class="text-gray-400">Нейросеть в реальном времени анализирует вашу технику и подсказывает, если вы делаете что-то не так.</p>
+            <h3 class="text-xl font-bold mb-2">Подсказки инструктору</h3>
+            <p class="text-gray-400">Система анализирует движения и подсказывает, если ученик делает упражнение неправильно.</p>
         </div>
         <div class="bg-zinc-900 p-8 rounded-2xl border border-zinc-800">
             <div class="text-4xl mb-4">🚀</div>
