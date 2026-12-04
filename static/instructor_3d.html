@@ -1,19 +1,80 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>3D Инструктор</title>
+
     <style>
-        body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
-        #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 300px; }
-        .status { color: #00ff00; font-weight: bold; font-size: 18px; }
-        .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
-        input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
-        button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
-        button:hover { background: #0056b3; }
-        
-        /* Стили для плашки с подсказками */
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #050505;
+            color: white;
+            font-family: sans-serif;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        .ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            background: rgba(30,30,30,0.9);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #444;
+            max-width: 300px;
+        }
+
+        .status {
+            color: #00ff00;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .waiting {
+            color: #ffc107;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        input {
+            padding: 8px;
+            border-radius: 5px;
+            border: 1px solid #555;
+            background: #222;
+            color: white;
+            margin-top: 10px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 15px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+            width: 100%;
+        }
+
+        button:hover {
+            background: #0056b3;
+        }
+
         #hints-container {
             display: none;
             background: rgba(220, 38, 38, 0.9);
@@ -23,197 +84,444 @@
             margin-top: 20px;
             animation: pulse 2s infinite;
         }
-        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: white; }
-        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: white; font-weight: bold; }
-        
+
+        #hints-container h3 {
+            margin: 0 0 5px 0;
+            font-size: 18px;
+            color: white;
+        }
+
+        #hints-list {
+            margin: 0;
+            padding-left: 0;
+            list-style: none;
+            font-size: 16px;
+            color: white;
+            font-weight: bold;
+        }
+
         @keyframes pulse {
             0% { opacity: 1; }
             50% { opacity: 0.8; }
             100% { opacity: 1; }
         }
 
-        /* Стили для метрик */
-        .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
-        .metric-value { color: #00ff00; font-weight: bold; }
+        .metrics {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #aaa;
+            border-top: 1px solid #444;
+            padding-top: 10px;
+        }
+
+        .metric-value {
+            color: #00ff00;
+            font-weight: bold;
+        }
     </style>
 </head>
+
 <body>
+
     <div id="canvas-container"></div>
 
     <div class="ui-panel">
-        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Инструктор</h1>
+
+        <h1 style="margin: 0 0 10px 0; font-size: 20px;">
+            3D Инструктор
+        </h1>
+
         <div>
-            <input type="text" id="roomInput" placeholder="Введите ID (room_1234)">
-            <button onclick="connectToRoom()">Подключиться</button>
+            <input
+                type="text"
+                id="roomInput"
+                placeholder="Введите ID (room_1234)"
+            >
+
+            <button onclick="connectToRoom()">
+                Подключиться
+            </button>
         </div>
-        <div id="status" class="waiting" style="margin-top: 15px;">Статус: Ожидание ввода ID...</div>
-        
-        <!-- Блок для вывода подсказок -->
+
+        <div id="status" class="waiting" style="margin-top: 15px;">
+            Статус: Ожидание ввода ID...
+        </div>
+
         <div id="hints-container">
             <h3>⚠️ Внимание:</h3>
             <ul id="hints-list"></ul>
         </div>
 
-        <!-- Блок метрик -->
         <div class="metrics">
-            <div>FPS: <span id="fpsDisplay" class="metric-value">0</span></div>
-            <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
+            <div>
+                FPS:
+                <span id="fpsDisplay" class="metric-value">0</span>
+            </div>
+
+            <div>
+                Задержка:
+                <span id="latencyDisplay" class="metric-value">0</span> мс
+            </div>
         </div>
+
     </div>
 
-    <!-- Three.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
-        // --- ИНИЦИАЛИЗАЦИЯ 3D СЦЕНЫ ---
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 15;
-        
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        // =====================================
+        // ИНИЦИАЛИЗАЦИЯ 3D СЦЕНЫ
+        // =====================================
+
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(
+            75,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+
+        camera.position.z = 15;
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: true
+        });
+
+        renderer.setSize(
+            window.innerWidth,
+            window.innerHeight
+        );
+
+        document.getElementById('canvas-container')
+            .appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(
+            0xffffff,
+            0.6
+        );
+
         scene.add(ambientLight);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+
+        const dirLight = new THREE.DirectionalLight(
+            0xffffff,
+            1
+        );
+
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff }); 
-        const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00ff, linewidth: 3 });
+        const jointMaterial = new THREE.MeshBasicMaterial({
+            color: 0x00ffff
+        });
+
+        const boneMaterial = new THREE.LineBasicMaterial({
+            color: 0xff00ff,
+            linewidth: 3
+        });
 
         const joints = {};
         const bones = [];
 
         for (let i = 0; i < 33; i++) {
-            const geometry = new THREE.SphereGeometry(0.1, 16, 16);
-            const sphere = new THREE.Mesh(geometry, jointMaterial);
+
+            const geometry = new THREE.SphereGeometry(
+                0.1,
+                16,
+                16
+            );
+
+            const sphere = new THREE.Mesh(
+                geometry,
+                jointMaterial
+            );
+
             sphere.visible = false;
+
             scene.add(sphere);
+
             joints[i] = sphere;
         }
 
         const connections = [
-            [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
-            [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
-            [27, 31], [28, 32], [11, 0], [12, 0]
+            [11, 12], [11, 13], [13, 15],
+            [12, 14], [14, 16],
+            [11, 23], [12, 24], [23, 24],
+            [23, 25], [24, 26],
+            [25, 27], [26, 28],
+            [27, 29], [28, 30],
+            [29, 31], [30, 32],
+            [27, 31], [28, 32],
+            [11, 0], [12, 0]
         ];
-        
+
         connections.forEach(pair => {
-            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
-            const line = new THREE.Line(geometry, boneMaterial);
+
+            const geometry = new THREE.BufferGeometry()
+                .setFromPoints([
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(0, 0, 0)
+                ]);
+
+            const line = new THREE.Line(
+                geometry,
+                boneMaterial
+            );
+
             line.visible = false;
+
             scene.add(line);
-            bones.push({ line: line, pair: pair });
+
+            bones.push({
+                line: line,
+                pair: pair
+            });
+
         });
 
         function animate() {
+
             requestAnimationFrame(animate);
+
             renderer.render(scene, camera);
+
         }
+
         animate();
 
         window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
+
+            camera.aspect =
+                window.innerWidth / window.innerHeight;
+
             camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            renderer.setSize(
+                window.innerWidth,
+                window.innerHeight
+            );
+
         });
 
-        // --- ЛОГИКА ПОДКЛЮЧЕНИЯ ---
+
+        // =====================================
+        // ПОДКЛЮЧЕНИЕ WEBSOCKET
+        // =====================================
+
         let currentRoom = "";
         let isConnected = false;
+        let ws = null;
+
+        let lastMessageTime = 0;
 
         function connectToRoom() {
-            const inputVal = document.getElementById('roomInput').value.trim();
-            if (inputVal) {
-                currentRoom = inputVal;
-                isConnected = true;
-                document.getElementById('status').innerText = "Ожидание ученика " + currentRoom + "...";
-                document.getElementById('status').className = "waiting";
-            } else {
+
+            const inputVal = document
+                .getElementById('roomInput')
+                .value.trim();
+
+            if (!inputVal) {
                 alert("Введите ID комнаты!");
+                return;
             }
+
+            // Закрываем предыдущее подключение
+            if (ws) {
+                ws.close();
+            }
+
+            currentRoom = inputVal;
+            isConnected = true;
+
+            const status = document.getElementById('status');
+
+            status.innerText =
+                "Подключение к комнате " + currentRoom + "...";
+
+            status.className = "waiting";
+
+            const protocol =
+                window.location.protocol === 'https:'
+                    ? 'wss:'
+                    : 'ws:';
+
+            // Создаем WebSocket
+            ws = new WebSocket(
+                `${protocol}//${window.location.host}/ws/${currentRoom}`
+            );
+
+            ws.onopen = () => {
+
+                status.innerText =
+                    "WebSocket подключен! Ожидание ученика...";
+
+                status.className = "waiting";
+
+                console.log(
+                    "Подключено к комнате:",
+                    currentRoom
+                );
+
+            };
+
+            // Получение координат от ученика
+            ws.onmessage = (event) => {
+
+                try {
+
+                    const data = JSON.parse(event.data);
+
+                    if (data.landmarks) {
+
+                        const now = performance.now();
+
+                        if (lastMessageTime > 0) {
+                            document.getElementById(
+                                'latencyDisplay'
+                            ).innerText = Math.round(
+                                now - lastMessageTime
+                            );
+                        }
+
+                        lastMessageTime = now;
+
+                        status.innerText =
+                            "Статус: Ученик в сети! (WebSocket)";
+
+                        status.className = "status";
+
+                        update3DModel(data.landmarks);
+
+                    }
+
+                } catch (e) {
+
+                    console.error(
+                        "Ошибка обработки данных:",
+                        e
+                    );
+
+                }
+
+            };
+
+            ws.onerror = (error) => {
+
+                console.error("WebSocket ошибка:", error);
+
+                status.innerText =
+                    "Ошибка WebSocket подключения";
+
+                status.className = "waiting";
+
+            };
+
+            ws.onclose = () => {
+
+                if (ws && ws.readyState === WebSocket.CLOSED) {
+
+                    status.innerText =
+                        "WebSocket отключен";
+
+                    status.className = "waiting";
+
+                }
+
+                isConnected = false;
+
+            };
+
         }
 
-        // --- МЕТРИКИ (FPS И ЗАДЕРЖКА) ---
+
+        // =====================================
+        // МЕТРИКИ FPS
+        // =====================================
+
         let frames = 0;
         let lastTime = performance.now();
 
         setInterval(() => {
+
             const now = performance.now();
-            const fps = Math.round((frames * 1000) / (now - lastTime));
-            document.getElementById('fpsDisplay').innerText = fps;
+
+            const fps = Math.round(
+                (frames * 1000) / (now - lastTime)
+            );
+
+            document.getElementById(
+                'fpsDisplay'
+            ).innerText = fps;
+
             frames = 0;
             lastTime = now;
+
         }, 1000);
 
-        async function fetchSkeleton() {
-            if (!isConnected) return; 
 
-            const start = performance.now();
-
-            try {
-                const response = await fetch('/get_skeleton/' + currentRoom);
-                const data = await response.json();
-                
-                const end = performance.now();
-                document.getElementById('latencyDisplay').innerText = Math.round(end - start);
-
-                if (data && data.data) {
-                    document.getElementById('status').innerText = "Статус: Ученик в сети!";
-                    document.getElementById('status').className = "status";
-                    update3DModel(data.data);
-
-                    // Обновление плашки с подсказками
-                    const hintsContainer = document.getElementById('hints-container');
-                    const hintsList = document.getElementById('hints-list');
-                    
-                    if (data.hints && data.hints.length > 0) {
-                        hintsContainer.style.display = 'block';
-                        hintsList.innerHTML = data.hints.map(h => `<li>${h}</li>`).join('');
-                    } else {
-                        hintsContainer.style.display = 'none';
-                    }
-                }
-            } catch (e) {
-                console.log("Ошибка получения:", e);
-            }
-        }
-
-        setInterval(fetchSkeleton, 100);
+        // =====================================
+        // ОБНОВЛЕНИЕ 3D СКЕЛЕТА
+        // =====================================
 
         function update3DModel(landmarks) {
-            frames++; // Считаем кадры для FPS
+
+            frames++;
 
             for (let i = 0; i < 33; i++) {
+
                 if (landmarks[i]) {
+
                     const lm = landmarks[i];
+
                     joints[i].visible = true;
-                    
+
                     const x = (lm.x - 0.5) * 3;
-                    const y = -(lm.y - 0.5) * 3; 
+                    const y = -(lm.y - 0.5) * 3;
                     const z = lm.z * 3;
 
                     joints[i].position.set(x, y, z);
+
                 } else {
+
                     joints[i].visible = false;
+
                 }
+
             }
 
             bones.forEach(bone => {
-                const p1 = joints[bone.pair[0]].position;
-                const p2 = joints[bone.pair[1]].position;
-                
-                if (joints[bone.pair[0]].visible && joints[bone.pair[1]].visible) {
+
+                const p1 =
+                    joints[bone.pair[0]].position;
+
+                const p2 =
+                    joints[bone.pair[1]].position;
+
+                if (
+                    joints[bone.pair[0]].visible &&
+                    joints[bone.pair[1]].visible
+                ) {
+
                     bone.line.visible = true;
-                    const points = [p1, p2];
-                    bone.line.geometry.setFromPoints(points);
+
+                    bone.line.geometry.setFromPoints([
+                        p1,
+                        p2
+                    ]);
+
                 } else {
+
                     bone.line.visible = false;
+
                 }
+
             });
+
         }
+
     </script>
+
 </body>
 </html>
