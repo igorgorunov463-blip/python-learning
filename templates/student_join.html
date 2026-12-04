@@ -33,8 +33,8 @@
                 statusDiv.innerText = "Камера включена! Перенаправление...";
                 statusDiv.className = "mt-4 text-green-400 font-bold";
                 
-                // В будущем здесь будет переход на 3D-аватар
-                // window.location.href = `/static/3d_avatar.html?room=${roomId}`;
+                                // Переходим на страницу 3D-аватара и передаем ID комнаты в адресе
+                window.location.href = `/static/3d_avatar.html?room=${roomId}`;
                 
                 alert("Камера работает! Дальше мы добавим 3D-аватар.");
             } catch (e) {

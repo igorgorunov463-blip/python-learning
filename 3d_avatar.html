@@ -93,7 +93,9 @@
         let isSending = false;
         
         // Генерируем ID сразу при загрузке скрипта
-        const roomId = "room_" + Math.floor(1000 + Math.random() * 9000);
+                // Берем ID комнаты из адресной строки (если он есть), иначе генерируем новый
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomId = urlParams.get('room') || ("room_" + Math.floor(1000 + Math.random() * 9000));
         document.getElementById('room-info').innerText = "Ваш ID для инструктора: " + roomId;
 
         async function startStudent() {
