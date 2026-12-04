@@ -141,9 +141,47 @@ def my_items_page(request: Request):
     conn.close()
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})
 
-# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА И СТАТИСТИКА) ---
-latest_skeleton = {"data": None}
-exercise_state = {"right_arm_up": False, "rep_count": 0}
+# --- AVATAR MODE (СИСТЕМА КОМНАТ) ---
+rooms = {} # Хранилище для данных всех комнат
+
+class SkeletonData(BaseModel):
+    room_id: str
+    landmarks: list
+
+@app.post("/update_skeleton")
+def update_skeleton(data: SkeletonData):
+    global rooms
+    room_id = data.room_id
+    
+    if room_id not in rooms:
+        rooms[room_id] = {"data": None, "rep_count": 0, "right_arm_up": False}
+        
+    rooms[room_id]["data"] = data.landmarks
+    
+    # Логика подсчета
+    landmarks = data.landmarks
+    if len(landmarks) > 16:
+        right_shoulder = landmarks[12]
+        right_wrist = landmarks[16]
+        is_arm_up = right_wrist["y"] < right_shoulder["y"]
+        
+        if is_arm_up and not rooms[room_id]["right_arm_up"]:
+            rooms[room_id]["right_arm_up"] = True
+            rooms[room_id]["rep_count"] += 1
+        elif not is_arm_up and rooms[room_id]["right_arm_up"]:
+            rooms[room_id]["right_arm_up"] = False
+
+    return {"status": "ok"}
+
+@app.get("/get_skeleton/{room_id}")
+def get_skeleton(room_id: str):
+    if room_id in rooms:
+        return {
+            "data": rooms[room_id]["data"],
+            "rep_count": rooms[room_id]["rep_count"],
+            "arm_up": rooms[room_id]["right_arm_up"]
+        }
+    return {"data": None, "rep_count": 0, "arm_up": False}
 
 class SkeletonData(BaseModel):
     landmarks: list

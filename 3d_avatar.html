@@ -8,8 +8,9 @@
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
         .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.8); padding: 20px; border-radius: 10px; border: 1px solid #444; }
         video { display: none; }
-        button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        #status { color: #ffc107; margin-top: 10px; }
+        button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        #status { color: #ffc107; margin-top: 10px; font-weight: bold; }
+        #room-info { color: #00ff00; margin-top: 5px; font-size: 14px; }
     </style>
 </head>
 <body>
@@ -18,6 +19,7 @@
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode (Ученик)</h1>
         <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
+        <div id="room-info">Ваш ID для инструктора появится здесь</div>
         <div id="status">Статус: Ожидание...</div>
     </div>
 
@@ -34,7 +36,7 @@
         // --- ИНИЦИАЛИЗАЦИЯ THREE.JS ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 15; // Отодвинули камеру
+        camera.position.z = 15;
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -52,7 +54,6 @@
         const joints = {};
         const bones = [];
 
-        // Создаем сферы
         for (let i = 0; i < 33; i++) {
             const geometry = new THREE.SphereGeometry(0.1, 16, 16);
             const sphere = new THREE.Mesh(geometry, jointMaterial);
@@ -61,7 +62,6 @@
             joints[i] = sphere;
         }
 
-        // Полный список костей
         const connections = [
             [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
             [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
@@ -76,7 +76,6 @@
             bones.push({ line: line, pair: pair });
         });
 
-        // --- АНИМАЦИЯ (без вращения) ---
         function animate() {
             requestAnimationFrame(animate);
             renderer.render(scene, camera);
@@ -91,11 +90,17 @@
 
         // --- ЛОГИКА MEDIAPIPE И ОТПРАВКА НА СЕРВЕР ---
         const video = document.getElementById('video');
-        let isSending = false; // Переменная-заглушка, чтобы не спамить сервер
+        let isSending = false;
+        
+        // Генерируем уникальный ID комнаты при загрузке
+        const roomId = "room_" + Math.floor(Math.random() * 10000);
 
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
             document.getElementById('status').innerText = "Загрузка камеры...";
+            
+            // Показываем ID комнаты на экране
+            document.getElementById('room-info').innerText = "Ваш ID для инструктора: " + roomId;
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -106,16 +111,15 @@
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
-                        // 1. Обновляем 3D-модель локально (для себя)
                         update3DModel(results.poseLandmarks);
                         
-                        // 2. Отправляем на сервер (для инструктора)
                         if (!isSending) {
                             isSending = true;
+                            // ОТПРАВЛЯЕМ ID КОМНАТЫ ВМЕСТЕ С ДАННЫМИ
                             fetch('/update_skeleton', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ landmarks: results.poseLandmarks })
+                                body: JSON.stringify({ room_id: roomId, landmarks: results.poseLandmarks })
                             }).then(() => { isSending = false; }).catch(e => { isSending = false; });
                         }
                     }
