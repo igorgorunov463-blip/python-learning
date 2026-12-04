@@ -208,3 +208,25 @@ def get_skeleton():
         "rep_count": exercise_state["rep_count"],
         "arm_up": exercise_state["right_arm_up"]
     }
+# --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ЗАНЯТИЯ ---
+from datetime import datetime # На всякий случай, если еще нет
+
+@app.post("/save_result")
+def save_result():
+    global exercise_state
+    if exercise_state["rep_count"] > 0:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        
+        # Сохраняем дату и количество повторений
+        cursor.execute("INSERT INTO exercise_results (date, rep_count) VALUES (?, ?)", (now, exercise_state["rep_count"]))
+        conn.commit()
+        conn.close()
+        
+        # Обнуляем счетчик после сохранения
+        exercise_state["rep_count"] = 0
+        exercise_state["right_arm_up"] = False
+        
+        return {"message": "Результат сохранен!", "saved_count": exercise_state["rep_count"]}
+    return {"message": "Нет повторений для сохранения"}

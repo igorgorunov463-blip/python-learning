@@ -37,6 +37,25 @@
             <p id="status">Статус: Ожидание данных...</p>
         </div>
     </div>
+            <div class="panel">
+            <h2>Инструктор</h2>
+            <canvas id="canvasInstructor" width="320" height="240"></canvas>
+            <p id="status">Статус: Ожидание данных...</p>
+            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
+            <p id="armState" style="color: #ffc107;">Рука опущена</p>
+            
+            <!-- ДОБАВЬ ЭТУ КНОПКУ -->
+            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
+        </div>        <div class="panel">
+            <h2>Инструктор</h2>
+            <canvas id="canvasInstructor" width="320" height="240"></canvas>
+            <p id="status">Статус: Ожидание данных...</p>
+            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
+            <p id="armState" style="color: #ffc107;">Рука опущена</p>
+            
+            <!-- ДОБАВЬ ЭТУ КНОПКУ -->
+            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
+        </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
@@ -133,6 +152,15 @@
                     ctx.stroke();
                 }
             });
+        }
+                async function saveResult() {
+            try {
+                const response = await fetch('/save_result', { method: 'POST' });
+                const data = await response.json();
+                alert(data.message);
+            } catch (e) {
+                alert("Ошибка сохранения");
+            }
         }
     </script>
 </body>
