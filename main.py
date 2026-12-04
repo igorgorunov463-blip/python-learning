@@ -22,6 +22,43 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+# --- АВТОМАТИЧЕСКОЕ СОЗДАНИЕ ТАБЛИЦ НА СЕРВЕРЕ ---
+def init_db():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    # Таблица пользователей
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        role TEXT DEFAULT 'user',
+        password_hash TEXT
+    )
+    """)
+    # Таблица товаров (для парсера)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS tracked_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        url TEXT NOT NULL,
+        title TEXT
+    )
+    """)
+    # Таблица результатов занятий
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS exercise_results (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        rep_count INTEGER NOT NULL
+    )
+    """)
+    conn.commit()
+    conn.close()
+
+# Вызываем создание таблиц при старте
+init_db()
+
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
 
