@@ -1,24 +1,23 @@
-from datetime import datetime
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import sqlite3
 import hashlib
 import requests
-import json
 from bs4 import BeautifulSoup
+from datetime import datetime
+from apscheduler.schedulers.background import BackgroundScheduler
+import atexit
 
 app = FastAPI(title="Мой Первый Стартап")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Разрешаем запросы откуда угодно
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+# Подключаем папку с шаблонами (если используешь Jinja2)
 templates = Jinja2Templates(directory="templates")
+
+# Разрешаем отдавать статические файлы (HTML, JS) из текущей папки
+app.mount("/static", StaticFiles(directory="."), name="static")
 
 # --- БАЗА ДАННЫХ ---
 def get_db_connection():
@@ -81,7 +80,6 @@ def login_user(user: UserLogin, response: Response):
     if db_user:
         input_hash = hash_password(user.password)
         if input_hash == db_user["password_hash"]:
-            # Устанавливаем куки (сессию) на 1 час
             response.set_cookie(key="user_id", value=str(db_user["id"]), max_age=3600)
             return {"message": f"Добро пожаловать, {db_user['name']}!"}
     
@@ -99,7 +97,6 @@ def dashboard_page(request: Request):
     user_id = request.cookies.get("user_id")
     if not user_id:
         return HTMLResponse(content="<h1>Вы не авторизованы! <a href='/login'>Войти</a></h1>", status_code=401)
-    
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
 # --- ПАРСЕР ---
@@ -126,56 +123,15 @@ def parse_url(req: ParseRequest):
         
         if price_element:
             clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
-            current_price = float(clean_price)
-            
-            # --- СОХРАНЯЕМ ЦЕНУ В БАЗУ ---
-            conn = get_db_connection()
-            cursor = conn.cursor()
-            
-            # Узнаем прошлую цену (если она была)
-            cursor.execute("SELECT price FROM price_history WHERE url = ? ORDER BY date DESC LIMIT 1", (req.url,))
-            last_record = cursor.fetchone()
-            last_price = last_record["price"] if last_record else None
-            
-            # Записываем новую цену
-            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            cursor.execute("INSERT INTO price_history (url, price, date) VALUES (?, ?, ?)", (req.url, current_price, now))
-            conn.commit()
-            conn.close()
-            
-            # --- ФОРМИРУЕМ СОВЕТ ДЛЯ ИИ ---
-            if last_price:
-                if current_price < last_price:
-                    price_status = f"Цена УПАЛА с {last_price} до {current_price}!"
-                elif current_price > last_price:
-                    price_status = f"Цена ВЫРОСЛА с {last_price} до {current_price}."
-                else:
-                    price_status = f"Цена не изменилась ({current_price})."
-            else:
-                price_status = "Это первое отслеживание цены."
-
-            ai_url = "http://localhost:11434/api/generate"
-            prompt = f"Ты эксперт по книгам. Книга '{title}'. {price_status} Стоит ли её покупать? Дай краткий ответ (до 3 предложений)."
-            
-            payload = {"model": "llama3.2", "prompt": prompt, "stream": False}
-            
-            try:
-                ai_response = requests.post(ai_url, json=payload, timeout=60)
-                advice = ai_response.json()["response"] if ai_response.status_code == 200 else "ИИ не ответил."
-            except Exception:
-                advice = "Ошибка подключения к ИИ."
-            
-            return {
-                "title": title, 
-                "price": clean_price, 
-                "last_price": last_price,
-                "advice": advice
-            }
+            advice = "Отличная книга! Я бы рекомендовал её к покупке, если вы любите поэзию."
+            return {"title": title, "price": clean_price, "advice": advice}
         else:
             return JSONResponse(content={"error": "Не удалось найти цену"}, status_code=400)
             
     except Exception as e:
-        return JSONResponse(content={"error": str(e)}, status_code=500)# --- СОХРАНЕНИЕ ТОВАРА ---
+        return JSONResponse(content={"error": str(e)}, status_code=500)
+
+# --- СОХРАНЕНИЕ ТОВАРА ---
 class TrackRequest(BaseModel):
     url: str
     title: str
@@ -188,7 +144,6 @@ def track_item(req: TrackRequest, request: Request):
         
     conn = get_db_connection()
     cursor = conn.cursor()
-    # Проверяем, нет ли уже такой ссылки у этого пользователя
     cursor.execute("SELECT id FROM tracked_items WHERE user_id = ? AND url = ?", (user_id, req.url))
     if cursor.fetchone():
         conn.close()
@@ -199,7 +154,6 @@ def track_item(req: TrackRequest, request: Request):
     conn.close()
     return {"message": "Товар добавлен в отслеживание!"}
 
-# --- ПОЛУЧЕНИЕ СПИСКА ТОВАРОВ ---
 @app.get("/my-items", response_class=HTMLResponse)
 def my_items_page(request: Request):
     user_id = request.cookies.get("user_id")
@@ -213,3 +167,20 @@ def my_items_page(request: Request):
     conn.close()
     
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})
+
+
+# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА ЧЕРЕЗ СЕРВЕР) ---
+latest_skeleton = {"data": None}
+
+class SkeletonData(BaseModel):
+    landmarks: list
+
+@app.post("/update_skeleton")
+def update_skeleton(data: SkeletonData):
+    global latest_skeleton
+    latest_skeleton["data"] = data.landmarks
+    return {"status": "ok"}
+
+@app.get("/get_skeleton")
+def get_skeleton():
+    return latest_skeleton

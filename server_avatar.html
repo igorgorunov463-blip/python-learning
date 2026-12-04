@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Avatar Mode (Server)</title>
+    <style>
+        body { background: #111; color: white; font-family: sans-serif; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { display: flex; gap: 20px; }
+        .panel { background: #222; padding: 15px; border-radius: 10px; border: 1px solid #444; }
+        video { display: none; }
+        canvas { background: #000; border: 2px solid #007bff; border-radius: 10px; }
+        button { padding: 10px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Avatar Mode (Через Сервер)</h1>
+    <button onclick="startStudent()">▶️ Я Ученик (Включить камеру)</button>
+    
+    <div class="container" style="margin-top: 20px;">
+        <div class="panel">
+            <h2>Ученик</h2>
+            <video id="video" autoplay playsinline width="320" height="240"></video>
+            <canvas id="canvasStudent" width="320" height="240"></canvas>
+        </div>
+
+        <div class="panel">
+            <h2>Инструктор</h2>
+            <canvas id="canvasInstructor" width="320" height="240"></canvas>
+            <p id="status">Статус: Ожидание данных...</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+    <script>
+        const canvasStudent = document.getElementById('canvasStudent');
+        const ctxStudent = canvasStudent.getContext('2d');
+        const canvasInstructor = document.getElementById('canvasInstructor');
+        const ctxInstructor = canvasInstructor.getContext('2d');
+        
+        // --- ЛОГИКА УЧЕНИКА (ОТПРАВКА) ---
+        async function startStudent() {
+            const video = document.getElementById('video');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+
+                const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
+                pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+                pose.onResults((results) => {
+                    ctxStudent.save();
+                    ctxStudent.clearRect(0, 0, canvasStudent.width, canvasStudent.height);
+                    ctxStudent.drawImage(results.image, 0, 0, canvasStudent.width, canvasStudent.height);
+
+                    if (results.poseLandmarks) {
+                        drawConnectors(ctxStudent, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
+                        drawLandmarks(ctxStudent, results.poseLandmarks, {color: '#FF0000', lineWidth: 1, radius: 2});
+
+                        // ОТПРАВЛЯЕМ НА СЕРВЕР (без ожидания ответа, чтобы не тормозило)
+                        fetch('/update_skeleton', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ landmarks: results.poseLandmarks })
+                        }).catch(e => console.log("Сервер недоступен"));
+                    }
+                    ctxStudent.restore();
+                });
+
+                const camera = new Camera(video, {
+                    onFrame: async () => { await pose.send({image: video}); },
+                    width: 320, height: 240
+                });
+                camera.start();
+                
+                // Запускаем цикл получения данных для Инструктора
+                setInterval(fetchSkeleton, 100); // 10 раз в секунду
+            } catch (e) {
+                alert("Ошибка камеры: " + e.message);
+            }
+        }
+
+        // --- ЛОГИКА ИНСТРУКТОРА (ПОЛУЧЕНИЕ) ---
+        async function fetchSkeleton() {
+            try {
+                const response = await fetch('/get_skeleton');
+                const data = await response.json();
+                
+                if (data.data) {
+                    document.getElementById('status').innerText = "Статус: Получаем данные!";
+                    document.getElementById('status').style.color = "#28a745";
+                    drawSkeleton(ctxInstructor, data.data, canvasInstructor.width, canvasInstructor.height);
+                }
+            } catch (e) {
+                console.log("Ошибка получения:", e);
+            }
+        }
+
+        // --- РИСОВАНИЕ ---
+        function drawSkeleton(ctx, landmarks, width, height) {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = "#111";
+            ctx.fillRect(0, 0, width, height);
+            if (!landmarks) return;
+
+            const connections = [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]];
+            ctx.strokeStyle = "#00FF00";
+            ctx.lineWidth = 3;
+
+            connections.forEach(([i, j]) => {
+                const p1 = landmarks[i];
+                const p2 = landmarks[j];
+                if (p1 && p2) {
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x * width, p1.y * height);
+                    ctx.lineTo(p2.x * width, p2.y * height);
+                    ctx.stroke();
+                }
+            });
+        }
+    </script>
+</body>
+</html>
