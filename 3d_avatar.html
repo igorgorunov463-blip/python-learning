@@ -6,11 +6,11 @@
     <style>
         body { margin: 0; overflow: hidden; background-color: #000; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
-        .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.8); padding: 20px; border-radius: 10px; border: 1px solid #444; }
+        .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; }
         video { display: none; }
         button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
         #status { color: #ffc107; margin-top: 10px; font-weight: bold; }
-        #room-info { color: #00ff00; margin-top: 5px; font-size: 14px; }
+        #room-info { color: #00ff00; margin-top: 5px; font-size: 18px; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -19,7 +19,7 @@
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode (Ученик)</h1>
         <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
-        <div id="room-info">Ваш ID для инструктора появится здесь</div>
+        <div id="room-info">Ваш ID: появится здесь</div>
         <div id="status">Статус: Ожидание...</div>
     </div>
 
@@ -88,19 +88,17 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА MEDIAPIPE И ОТПРАВКА НА СЕРВЕР ---
+        // --- ЛОГИКА MEDIAPIPE ---
         const video = document.getElementById('video');
         let isSending = false;
         
-        // Генерируем уникальный ID комнаты при загрузке
-        const roomId = "room_" + Math.floor(Math.random() * 10000);
+        // Генерируем ID сразу при загрузке скрипта
+        const roomId = "room_" + Math.floor(1000 + Math.random() * 9000);
+        document.getElementById('room-info').innerText = "Ваш ID для инструктора: " + roomId;
 
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
             document.getElementById('status').innerText = "Загрузка камеры...";
-            
-            // Показываем ID комнаты на экране
-            document.getElementById('room-info').innerText = "Ваш ID для инструктора: " + roomId;
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -115,7 +113,6 @@
                         
                         if (!isSending) {
                             isSending = true;
-                            // ОТПРАВЛЯЕМ ID КОМНАТЫ ВМЕСТЕ С ДАННЫМИ
                             fetch('/update_skeleton', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
