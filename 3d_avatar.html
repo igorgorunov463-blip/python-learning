@@ -8,7 +8,6 @@
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
         .ui-panel { position: absolute; bottom: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.8); padding: 20px; border-radius: 10px; border: 1px solid #444; }
         video { display: none; }
-        canvas#videoCanvas { display: none; }
         button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
         #status { color: #ffc107; margin-top: 10px; }
     </style>
@@ -17,13 +16,12 @@
     <div id="canvas-container"></div>
 
     <div class="ui-panel">
-        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode</h1>
+        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode (Instant)</h1>
         <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
         <div id="status">Статус: Ожидание...</div>
     </div>
 
     <video id="video" autoplay playsinline></video>
-    <canvas id="videoCanvas"></canvas>
 
     <!-- MediaPipe -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -36,44 +34,40 @@
         // --- ИНИЦИАЛИЗАЦИЯ THREE.JS ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        // Отодвигаем камеру дальше (было 5, стало 15)
-        camera.position.z = 15; 
+        camera.position.z = 15; // Отодвинули камеру
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.getElementById('canvas-container').appendChild(renderer.domElement);
 
-        // Освещение
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         scene.add(ambientLight);
         const dirLight = new THREE.DirectionalLight(0xffffff, 1);
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        // Материалы
         const jointMaterial = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
         const boneMaterial = new THREE.LineBasicMaterial({ color: 0x0000ff, linewidth: 3 });
 
         const joints = {};
         const bones = [];
 
-        // Создаем сферы для суставов
+        // Создаем сферы
         for (let i = 0; i < 33; i++) {
-            const geometry = new THREE.SphereGeometry(0.1, 16, 16); // Уменьшили размер сферы
+            const geometry = new THREE.SphereGeometry(0.1, 16, 16);
             const sphere = new THREE.Mesh(geometry, jointMaterial);
             sphere.visible = false;
             scene.add(sphere);
             joints[i] = sphere;
         }
 
-        // ПОЛНЫЙ СПИСОК КОСТЕЙ (включая голову, руки, ноги и стопы)
+        // Полный список костей
         const connections = [
             [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
             [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
-            [27, 31], [28, 32], [11, 0], [12, 0] // Соединяем плечи с носом
+            [27, 31], [28, 32], [11, 0], [12, 0]
         ];
         
-        // Создаем линии
         connections.forEach(pair => {
             const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
             const line = new THREE.Line(geometry, boneMaterial);
@@ -82,10 +76,9 @@
             bones.push({ line: line, pair: pair });
         });
 
-        // --- АНИМАЦИЯ ---
+        // --- АНИМАЦИЯ (без вращения сцены) ---
         function animate() {
             requestAnimationFrame(animate);
-            scene.rotation.y += 0.005; // Вращаем сцену
             renderer.render(scene, camera);
         }
         animate();
@@ -96,16 +89,14 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА MEDIAPIPE И СЕРВЕРА ---
-        const video = document.getElementById('video');
-        let isSending = false;
-
+        // --- ЛОГИКА MEDIAPIPE (БЕЗ СЕРВЕРА, ВСЁ В БРАУЗЕРЕ) ---
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
-            document.getElementById('status').innerText = "Загрузка камеры...";
+            document.getElementById('status').innerText = "Загрузка...";
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const video = document.getElementById('video');
                 video.srcObject = stream;
 
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
@@ -113,14 +104,7 @@
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
-                        if (!isSending) {
-                            isSending = true;
-                            fetch('/update_skeleton', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ landmarks: results.poseLandmarks })
-                            }).then(() => { isSending = false; }).catch(e => { isSending = false; });
-                        }
+                        update3DModel(results.poseLandmarks);
                     }
                 });
 
@@ -130,10 +114,8 @@
                 });
                 cameraUtils.start();
                 
-                document.getElementById('status').innerText = "Статус: Отправка данных...";
+                document.getElementById('status').innerText = "Статус: Работает напрямую!";
                 document.getElementById('status').style.color = "#28a745";
-
-                setInterval(fetchSkeleton, 100);
 
             } catch (e) {
                 document.getElementById('status').innerText = "Ошибка: " + e.message;
@@ -141,21 +123,7 @@
             }
         }
 
-        async function fetchSkeleton() {
-            try {
-                const response = await fetch('/get_skeleton');
-                const data = await response.json();
-                
-                if (data.data) {
-                    update3DModel(data.data);
-                }
-            } catch (e) {
-                console.log("Ошибка:", e);
-            }
-        }
-
         function update3DModel(landmarks) {
-            // Масштабируем координаты (было * 5, стало * 3)
             for (let i = 0; i < 33; i++) {
                 if (landmarks[i]) {
                     const lm = landmarks[i];
@@ -171,7 +139,6 @@
                 }
             }
 
-            // Обновляем линии
             bones.forEach(bone => {
                 const p1 = joints[bone.pair[0]].position;
                 const p2 = joints[bone.pair[1]].position;
