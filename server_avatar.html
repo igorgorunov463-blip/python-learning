@@ -5,57 +5,45 @@
     <title>Avatar Mode (Server)</title>
     <style>
         body { background: #111; color: white; font-family: sans-serif; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .controls { margin-bottom: 20px; text-align: center; }
         .container { display: flex; gap: 20px; }
         .panel { background: #222; padding: 15px; border-radius: 10px; border: 1px solid #444; }
         video { display: none; }
         canvas { background: #000; border: 2px solid #007bff; border-radius: 10px; }
-        button { padding: 10px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin: 5px; }
+        button { padding: 10px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; }
+        .status { font-weight: bold; color: #ffc107; margin-top: 10px; }
     </style>
 </head>
 <body>
     <h1>Avatar Mode (Через Сервер)</h1>
-    <button onclick="startStudent()">▶️ Я Ученик (Включить камеру)</button>
+    
+    <div class="controls">
+        <button onclick="startStudent()">▶️ Я Ученик (Включить камеру)</button>
+    </div>
     
     <div class="container" style="margin-top: 20px;">
+        <!-- Панель Ученика -->
         <div class="panel">
             <h2>Ученик</h2>
             <video id="video" autoplay playsinline width="320" height="240"></video>
             <canvas id="canvasStudent" width="320" height="240"></canvas>
         </div>
 
+        <!-- Панель Инструктора -->
         <div class="panel">
             <h2>Инструктор</h2>
-                    <div class="panel">
-            <h2>Инструктор</h2>
             <canvas id="canvasInstructor" width="320" height="240"></canvas>
-            <p id="status">Статус: Ожидание данных...</p>
-            <!-- ДОБАВЬ ЭТУ СТРОКУ -->
-            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
+            <p id="status" class="status">Статус: Ожидание данных...</p>
+            <h3 style="color: #00ff00; font-size: 24px; margin-top: 10px;">Повторений: <span id="repCount">0</span></h3>
             <p id="armState" style="color: #ffc107;">Рука опущена</p>
-        </div>
-            <canvas id="canvasInstructor" width="320" height="240"></canvas>
-            <p id="status">Статус: Ожидание данных...</p>
+            
+            <!-- ССЫЛКА НА ИСТОРИЮ -->
+            <a href="/history" style="display: block; margin-top: 15px; color: #007bff; text-decoration: underline;">📊 Посмотреть историю занятий</a>
+
+            <!-- КНОПКА СОХРАНЕНИЯ -->
+            <button onclick="saveResult()" style="background: #007bff; width: 100%;">Сохранить результат</button>
         </div>
     </div>
-            <div class="panel">
-            <h2>Инструктор</h2>
-            <canvas id="canvasInstructor" width="320" height="240"></canvas>
-            <p id="status">Статус: Ожидание данных...</p>
-            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
-            <p id="armState" style="color: #ffc107;">Рука опущена</p>
-            
-            <!-- ДОБАВЬ ЭТУ КНОПКУ -->
-            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
-        </div>        <div class="panel">
-            <h2>Инструктор</h2>
-            <canvas id="canvasInstructor" width="320" height="240"></canvas>
-            <p id="status">Статус: Ожидание данных...</p>
-            <h3 style="color: #00ff00; font-size: 24px;">Повторений: <span id="repCount">0</span></h3>
-            <p id="armState" style="color: #ffc107;">Рука опущена</p>
-            
-            <!-- ДОБАВЬ ЭТУ КНОПКУ -->
-            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
-        </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
@@ -86,7 +74,7 @@
                         drawConnectors(ctxStudent, results.poseLandmarks, POSE_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
                         drawLandmarks(ctxStudent, results.poseLandmarks, {color: '#FF0000', lineWidth: 1, radius: 2});
 
-                        // ОТПРАВЛЯЕМ НА СЕРВЕР (без ожидания ответа, чтобы не тормозило)
+                        // ОТПРАВЛЯЕМ НА СЕРВЕР
                         fetch('/update_skeleton', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -110,7 +98,7 @@
         }
 
         // --- ЛОГИКА ИНСТРУКТОРА (ПОЛУЧЕНИЕ) ---
-                async function fetchSkeleton() {
+        async function fetchSkeleton() {
             try {
                 const response = await fetch('/get_skeleton');
                 const data = await response.json();
@@ -128,6 +116,17 @@
                 }
             } catch (e) {
                 console.log("Ошибка получения:", e);
+            }
+        }
+
+        // --- СОХРАНЕНИЕ РЕЗУЛЬТАТА ---
+        async function saveResult() {
+            try {
+                const response = await fetch('/save_result', { method: 'POST' });
+                const data = await response.json();
+                alert(data.message);
+            } catch (e) {
+                alert("Ошибка сохранения");
             }
         }
 
@@ -152,15 +151,6 @@
                     ctx.stroke();
                 }
             });
-        }
-                async function saveResult() {
-            try {
-                const response = await fetch('/save_result', { method: 'POST' });
-                const data = await response.json();
-                alert(data.message);
-            } catch (e) {
-                alert("Ошибка сохранения");
-            }
         }
     </script>
 </body>

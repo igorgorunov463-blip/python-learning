@@ -230,3 +230,13 @@ def save_result():
         
         return {"message": "Результат сохранен!", "saved_count": exercise_state["rep_count"]}
     return {"message": "Нет повторений для сохранения"}
+@app.get("/history", response_class=HTMLResponse)
+def history_page(request: Request):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    # Берем все записи, сортируем по дате (сначала новые)
+    cursor.execute("SELECT * FROM exercise_results ORDER BY date DESC")
+    results = cursor.fetchall()
+    conn.close()
+    
+    return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
