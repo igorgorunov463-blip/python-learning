@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Avatar Mode</title>
+    <title>3D Avatar Mode (Ученик)</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #000; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
@@ -16,7 +16,7 @@
     <div id="canvas-container"></div>
 
     <div class="ui-panel">
-        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode (Instant)</h1>
+        <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Avatar Mode (Ученик)</h1>
         <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
         <div id="status">Статус: Ожидание...</div>
     </div>
@@ -76,7 +76,7 @@
             bones.push({ line: line, pair: pair });
         });
 
-        // --- АНИМАЦИЯ (без вращения сцены) ---
+        // --- АНИМАЦИЯ (без вращения) ---
         function animate() {
             requestAnimationFrame(animate);
             renderer.render(scene, camera);
@@ -89,14 +89,16 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА MEDIAPIPE (БЕЗ СЕРВЕРА, ВСЁ В БРАУЗЕРЕ) ---
+        // --- ЛОГИКА MEDIAPIPE И ОТПРАВКА НА СЕРВЕР ---
+        const video = document.getElementById('video');
+        let isSending = false; // Переменная-заглушка, чтобы не спамить сервер
+
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
-            document.getElementById('status').innerText = "Загрузка...";
+            document.getElementById('status').innerText = "Загрузка камеры...";
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                const video = document.getElementById('video');
                 video.srcObject = stream;
 
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
@@ -104,7 +106,18 @@
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
+                        // 1. Обновляем 3D-модель локально (для себя)
                         update3DModel(results.poseLandmarks);
+                        
+                        // 2. Отправляем на сервер (для инструктора)
+                        if (!isSending) {
+                            isSending = true;
+                            fetch('/update_skeleton', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ landmarks: results.poseLandmarks })
+                            }).then(() => { isSending = false; }).catch(e => { isSending = false; });
+                        }
                     }
                 });
 
@@ -114,7 +127,7 @@
                 });
                 cameraUtils.start();
                 
-                document.getElementById('status').innerText = "Статус: Работает напрямую!";
+                document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
                 document.getElementById('status').style.color = "#28a745";
 
             } catch (e) {
