@@ -238,3 +238,30 @@ def history_page(request: Request):
     results = cursor.fetchall()
     conn.close()
     return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
+# --- СИСТЕМА КОМНАТ (БЕЗ РЕГИСТРАЦИИ УЧЕНИКА) ---
+import random
+import string
+
+# Временное хранилище комнат (потом перенесем в базу)
+active_rooms = {} 
+
+@app.post("/create_room")
+def create_room(request: Request):
+    user_id = request.cookies.get("user_id")
+    if not user_id:
+        return JSONResponse(content={"error": "Не авторизован"}, status_code=401)
+    
+    # Генерируем случайный ID (например, room_ABC123)
+    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
+    active_rooms[room_id] = {"instructor_id": user_id, "created_at": datetime.now()}
+    
+    return {"room_id": room_id, "link": f"/join/{room_id}"}
+
+@app.get("/join/{room_id}", response_class=HTMLResponse)
+def join_room(request: Request, room_id: str):
+    # Проверяем, существует ли такая комната
+    if room_id not in active_rooms:
+        return HTMLResponse(content="<h1>Комната не найдена или занятие уже закончилось.</h1><a href='/'>На главную</a>", status_code=404)
+    
+    # Отдаем страницу ученика (мы создадим её следующим шагом)
+    return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})

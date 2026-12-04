@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Подключение к занятию</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white flex items-center justify-center h-screen font-sans">
+    <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md w-full">
+        <h1 class="text-3xl font-bold text-green-400 mb-4">Добро пожаловать!</h1>
+        <p class="text-zinc-300 mb-8">Вы подключены к занятию. Нажмите кнопку ниже, чтобы разрешить камеру и начать.</p>
+        
+        <button onclick="startCamera()" class="w-full p-4 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold text-xl transition">
+            🎥 Включить камеру и начать
+        </button>
+        
+        <div id="status" class="mt-4 text-yellow-400 font-bold hidden"></div>
+    </div>
+
+    <script>
+        const roomId = "{{ room_id }}"; // ID комнаты из FastAPI
+
+        async function startCamera() {
+            const statusDiv = document.getElementById('status');
+            statusDiv.classList.remove('hidden');
+            statusDiv.innerText = "Запрос доступа к камере...";
+            statusDiv.className = "mt-4 text-yellow-400 font-bold";
+
+            try {
+                // Здесь мы позже добавим логику камеры и отправки на сервер
+                // Пока просто проверяем, что камера включается
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                statusDiv.innerText = "Камера включена! Перенаправление...";
+                statusDiv.className = "mt-4 text-green-400 font-bold";
+                
+                // В будущем здесь будет переход на 3D-аватар
+                // window.location.href = `/static/3d_avatar.html?room=${roomId}`;
+                
+                alert("Камера работает! Дальше мы добавим 3D-аватар.");
+            } catch (e) {
+                statusDiv.innerText = "Ошибка: " + e.message;
+                statusDiv.className = "mt-4 text-red-400 font-bold";
+            }
+        }
+    </script>
+</body>
+</html>

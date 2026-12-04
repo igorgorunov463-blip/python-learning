@@ -16,10 +16,17 @@
                 🔍 Парсер цен
             </a>
             
-            <!-- Кнопка 2 -->
-            <a href="/static/server_avatar.html" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition mb-2">
-                🎥 Запустить Avatar Mode
-            </a>
+                        <!-- Новая кнопка -->
+            <button onclick="createRoom()" id="createRoomBtn" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition mb-2 text-white">
+                🎥 Создать занятие (для ученика)
+            </button>
+            
+            <!-- Контейнер для ссылки (скрыт по умолчанию) -->
+            <div id="roomLinkContainer" class="hidden mt-4 p-4 bg-zinc-800 rounded-lg border border-zinc-700">
+                <p class="text-sm text-zinc-400 mb-2">Ссылка для ученика (отправьте её):</p>
+                <input type="text" id="roomLinkInput" readonly class="w-full p-2 bg-zinc-900 text-green-400 rounded border border-zinc-700 text-sm mb-2">
+                <button onclick="copyLink()" class="w-full p-2 bg-zinc-700 hover:bg-zinc-600 rounded text-white text-sm">Скопировать ссылку</button>
+            </div>
             
             <!-- Кнопка 3 -->
             <a href="/history" class="block w-full p-3 bg-zinc-700 hover:bg-zinc-600 rounded-lg font-bold transition mb-2">
@@ -32,5 +39,41 @@
             </a>
         </div>
     </div>
+        <script>
+        async function createRoom() {
+            const btn = document.getElementById('createRoomBtn');
+            btn.innerText = "Создание...";
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/create_room', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.link) {
+                    // Показываем ссылку
+                    const fullLink = window.location.origin + data.link;
+                    document.getElementById('roomLinkContainer').classList.remove('hidden');
+                    document.getElementById('roomLinkInput').value = fullLink;
+                    btn.innerText = "Занятие создано!";
+                    btn.classList.replace('bg-purple-600', 'bg-green-600');
+                } else {
+                    alert("Ошибка создания комнаты");
+                    btn.innerText = "Создать занятие";
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                alert("Ошибка соединения");
+                btn.innerText = "Создать занятие";
+                btn.disabled = false;
+            }
+        }
+
+        function copyLink() {
+            const input = document.getElementById('roomLinkInput');
+            input.select();
+            document.execCommand('copy');
+            alert('Ссылка скопирована!');
+        }
+    </script>
 </body>
 </html>
