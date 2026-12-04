@@ -133,9 +133,11 @@
                 document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
                 document.getElementById('status').style.color = "#28a745";
 
-            } catch (e) {
-                document.getElementById('status').innerText = "Ошибка: " + e.message;
-                document.getElementById('status').style.color = "#dc3545";
+                        } catch (e) {
+                document.getElementById('status').innerHTML = `
+                    <span class="text-red-500 block">Ошибка доступа к камере!</span>
+                    <span class="text-sm text-gray-400">Разрешите доступ в настройках браузера и обновите страницу.</span>
+                `;
             }
         }
 

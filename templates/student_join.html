@@ -37,9 +37,20 @@
                 window.location.href = `/static/3d_avatar.html?room=${roomId}`;
                 
                 alert("Камера работает! Дальше мы добавим 3D-аватар.");
-            } catch (e) {
-                statusDiv.innerText = "Ошибка: " + e.message;
-                statusDiv.className = "mt-4 text-red-400 font-bold";
+                        } catch (e) {
+                // Если произошла ошибка (доступ запрещен или камеры нет)
+                document.getElementById('status').innerHTML = `
+                    <div class="bg-red-900/50 border border-red-500 p-4 rounded-lg text-left mt-4">
+                        <h3 class="text-red-400 font-bold mb-2">Ой! Камера не работает 😢</h3>
+                        <p class="text-sm text-gray-300 mb-2">Пожалуйста, проверьте:</p>
+                        <ul class="text-sm text-gray-300 list-disc pl-5">
+                            <li>Вы нажали «Разрешить» при запросе доступа?</li>
+                            <li>Камера не занята другой программой (например, Zoom)?</li>
+                            <li>Если вы в Safari, нажмите на иконку замка в адресной строке и разрешите камеру.</li>
+                        </ul>
+                        <button onclick="location.reload()" class="mt-4 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded w-full">Попробовать снова</button>
+                    </div>
+                `;
             }
         }
     </script>
