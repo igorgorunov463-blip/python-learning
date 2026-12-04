@@ -14,7 +14,7 @@ import string
 app = FastAPI(title="Avatar Mode Startup")
 
 templates = Jinja2Templates(directory="templates")
-app.mount("/static", StaticFiles(directory="."), name="static")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # --- БАЗА ДАННЫХ ---
 def get_db_connection():
