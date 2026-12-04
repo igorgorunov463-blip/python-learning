@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -7,13 +6,30 @@
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-black text-white flex items-center justify-center h-screen font-sans">
-    <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md">
+    <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md w-full">
         <h1 class="text-4xl font-bold text-green-400 mb-4">Успех!</h1>
         <p class="text-zinc-300 mb-8">Вы вошли в систему. Добро пожаловать в личный кабинет.</p>
         
         <div class="space-y-4">
-            <a href="/parser" class="block w-full p-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold transition">Перейти к парсеру цен</a>
-            <a href="/logout" class="block w-full p-3 bg-zinc-800 hover:bg-zinc-700 rounded-lg font-bold transition text-red-400 border border-zinc-700">Выйти</a>
+            <!-- Кнопка 1 -->
+            <a href="/parser" class="block w-full p-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold transition mb-2">
+                🔍 Парсер цен
+            </a>
+            
+            <!-- Кнопка 2 -->
+            <a href="/static/server_avatar.html" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition mb-2">
+                🎥 Запустить Avatar Mode
+            </a>
+            
+            <!-- Кнопка 3 -->
+            <a href="/history" class="block w-full p-3 bg-zinc-700 hover:bg-zinc-600 rounded-lg font-bold transition mb-2">
+                📊 История занятий
+            </a>
+            
+            <!-- Кнопка Выйти -->
+            <a href="/logout" class="block w-full p-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold transition mt-6">
+                🚪 Выйти
+            </a>
         </div>
     </div>
 </body>
