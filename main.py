@@ -8,12 +8,10 @@ import hashlib
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime
-from apscheduler.schedulers.background import BackgroundScheduler
-import atexit
 
-app = FastAPI(title="Мой Первый Стартап")
+app = FastAPI(title="Avatar Mode Startup")
 
-# Подключаем папку с шаблонами (если используешь Jinja2)
+# Подключаем папку с шаблонами
 templates = Jinja2Templates(directory="templates")
 
 # Разрешаем отдавать статические файлы (HTML, JS) из текущей папки
@@ -28,11 +26,12 @@ def get_db_connection():
 def hash_password(password):
     return hashlib.sha256(password.encode()).hexdigest()
 
-# --- ГЛАВНАЯ И РЕГИСТРАЦИЯ ---
-@app.get("/")
-def read_root():
-    return {"message": "Привет! Это API моего будущего стартапа."}
+# --- ГЛАВНАЯ (ЛЕНДИНГ) ---
+@app.get("/", response_class=HTMLResponse)
+def read_root(request: Request):
+    return templates.TemplateResponse(request=request, name="landing.html")
 
+# --- РЕГИСТРАЦИЯ ---
 @app.get("/register", response_class=HTMLResponse)
 def register_page(request: Request):
     return templates.TemplateResponse(request=request, name="index.html")
@@ -96,14 +95,14 @@ def logout():
 def dashboard_page(request: Request):
     user_id = request.cookies.get("user_id")
     if not user_id:
-        return HTMLResponse(content="<h1>Вы не авторизованы! <a href='/login'>Войти</a></h1>", status_code=401)
+        return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
-# --- ПАРСЕР ---
+# --- ПАРСЕР (ОСТАВЛЯЕМ ДЛЯ ИСТОРИИ) ---
 @app.get("/parser", response_class=HTMLResponse)
 def parser_page(request: Request):
     if not request.cookies.get("user_id"):
-        return HTMLResponse(content="<h1>Вы не авторизованы! <a href='/login'>Войти</a></h1>", status_code=401)
+        return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="parser.html")
 
 class ParseRequest(BaseModel):
@@ -123,55 +122,28 @@ def parse_url(req: ParseRequest):
         
         if price_element:
             clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
-            advice = "Отличная книга! Я бы рекомендовал её к покупке, если вы любите поэзию."
+            advice = "Отличная книга!"
             return {"title": title, "price": clean_price, "advice": advice}
         else:
             return JSONResponse(content={"error": "Не удалось найти цену"}, status_code=400)
-            
     except Exception as e:
         return JSONResponse(content={"error": str(e)}, status_code=500)
-
-# --- СОХРАНЕНИЕ ТОВАРА ---
-class TrackRequest(BaseModel):
-    url: str
-    title: str
-
-@app.post("/track")
-def track_item(req: TrackRequest, request: Request):
-    user_id = request.cookies.get("user_id")
-    if not user_id:
-        return JSONResponse(content={"error": "Не авторизован"}, status_code=401)
-        
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id FROM tracked_items WHERE user_id = ? AND url = ?", (user_id, req.url))
-    if cursor.fetchone():
-        conn.close()
-        return {"message": "Этот товар уже отслеживается"}
-        
-    cursor.execute("INSERT INTO tracked_items (user_id, url, title) VALUES (?, ?, ?)", (user_id, req.url, req.title))
-    conn.commit()
-    conn.close()
-    return {"message": "Товар добавлен в отслеживание!"}
 
 @app.get("/my-items", response_class=HTMLResponse)
 def my_items_page(request: Request):
     user_id = request.cookies.get("user_id")
     if not user_id:
         return RedirectResponse(url="/login")
-        
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM tracked_items WHERE user_id = ?", (user_id,))
     items = cursor.fetchall()
     conn.close()
-    
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": items})
 
-
-# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА И АНАЛИЗ) ---
+# --- AVATAR MODE (ПЕРЕДАЧА СКЕЛЕТА И СТАТИСТИКА) ---
 latest_skeleton = {"data": None}
-exercise_state = {"right_arm_up": False, "rep_count": 0} # Состояние упражнения
+exercise_state = {"right_arm_up": False, "rep_count": 0}
 
 class SkeletonData(BaseModel):
     landmarks: list
@@ -181,22 +153,16 @@ def update_skeleton(data: SkeletonData):
     global latest_skeleton, exercise_state
     latest_skeleton["data"] = data.landmarks
     
-    # --- ЛОГИКА ПОДСЧЕТА ПОВТОРЕНИЙ ---
     landmarks = data.landmarks
     if len(landmarks) > 16:
         right_shoulder = landmarks[12]
         right_wrist = landmarks[16]
-        
-        # В MediaPipe Y растет вниз. Значит, если запястье МЕНЬШЕ плеча, оно выше.
         is_arm_up = right_wrist["y"] < right_shoulder["y"]
         
         if is_arm_up and not exercise_state["right_arm_up"]:
-            # Рука только что поднялась
             exercise_state["right_arm_up"] = True
             exercise_state["rep_count"] += 1
-            print(f"✅ Засчитано повторение! Всего: {exercise_state['rep_count']}")
         elif not is_arm_up and exercise_state["right_arm_up"]:
-            # Рука опустилась
             exercise_state["right_arm_up"] = False
 
     return {"status": "ok"}
@@ -208,8 +174,6 @@ def get_skeleton():
         "rep_count": exercise_state["rep_count"],
         "arm_up": exercise_state["right_arm_up"]
     }
-# --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ЗАНЯТИЯ ---
-from datetime import datetime # На всякий случай, если еще нет
 
 @app.post("/save_result")
 def save_result():
@@ -218,25 +182,21 @@ def save_result():
         conn = get_db_connection()
         cursor = conn.cursor()
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
-        # Сохраняем дату и количество повторений
         cursor.execute("INSERT INTO exercise_results (date, rep_count) VALUES (?, ?)", (now, exercise_state["rep_count"]))
         conn.commit()
         conn.close()
         
-        # Обнуляем счетчик после сохранения
+        saved = exercise_state["rep_count"]
         exercise_state["rep_count"] = 0
         exercise_state["right_arm_up"] = False
-        
-        return {"message": "Результат сохранен!", "saved_count": exercise_state["rep_count"]}
+        return {"message": f"Сохранено {saved} повторений!"}
     return {"message": "Нет повторений для сохранения"}
+
 @app.get("/history", response_class=HTMLResponse)
 def history_page(request: Request):
     conn = get_db_connection()
     cursor = conn.cursor()
-    # Берем все записи, сортируем по дате (сначала новые)
     cursor.execute("SELECT * FROM exercise_results ORDER BY date DESC")
     results = cursor.fetchall()
     conn.close()
-    
     return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
