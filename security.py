@@ -6,7 +6,9 @@ import secrets
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 # Секретный ключ (на Render нужно добавить в Environment Variables!)
-SECRET_KEY = os.environ.get("SECRET_KEY", "default-secret-key-change-me-on-render")
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY не задан! Добавьте его в Environment Variables на Render.")
 SESSION_COOKIE = "session_id"
 SESSION_TTL = 8 * 60 * 60  # 8 часов
 

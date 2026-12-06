@@ -18,6 +18,7 @@ import ipaddress
 import socket
 from urllib.parse import urlparse
 
+# Импортируем безопасность
 from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
     needs_rehash, make_session, read_session
@@ -68,7 +69,6 @@ def init_db():
         rep_count INTEGER NOT NULL
     )
     """)
-    # НОВАЯ ТАБЛИЦА ДЛЯ КОМНАТ
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS rooms (
         id TEXT PRIMARY KEY,
@@ -183,7 +183,7 @@ def dashboard_page(request: Request):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
-# --- ПАРСЕР (С ЗАЩИТОЙ ОТ SSRF) ---
+# --- ПАРСЕР ---
 def is_public_http_url(url: str) -> bool:
     try:
         parts = urlparse(url)
@@ -238,14 +238,15 @@ def my_items_page(request: Request):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": []})
 
-# --- КОМНАТЫ (В БАЗЕ ДАННЫХ) ---
+# --- КОМНАТЫ ---
 @app.post("/create_room")
 def create_room(request: Request):
     user_id = current_user(request)
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
     
-    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    # Безопасный ID
+    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
     
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -268,7 +269,7 @@ def join_room(request: Request, room_id: str):
         
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
 
-# --- WEBSOCKET (ПЕРЕДАЧА И ПОДСКАЗКИ) ---
+# --- WEBSOCKET С ПРОВЕРКОЙ ПРАВ ---
 class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, list[WebSocket]] = {}
@@ -281,48 +282,71 @@ class ConnectionManager:
 
     def disconnect(self, websocket: WebSocket, room_id: str):
         if room_id in self.active_connections:
-            self.active_connections[room_id].remove(websocket)
+            if websocket in self.active_connections[room_id]:
+                self.active_connections[room_id].remove(websocket)
             if not self.active_connections[room_id]:
                 del self.active_connections[room_id]
 
-    async def broadcast(self, message: str, room_id: str):
+    async def broadcast(self, message: str, room_id: str, sender: WebSocket):
         if room_id in self.active_connections:
             for connection in self.active_connections[room_id]:
-                try:
-                    await connection.send_text(message)
-                except:
-                    pass
+                if connection != sender:
+                    try:
+                        await connection.send_text(message)
+                    except:
+                        pass
 
 manager = ConnectionManager()
 
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT * FROM rooms WHERE id = %s", (room_id,))
+    room = cursor.fetchone()
+    conn.close()
+
+    if not room:
+        await websocket.close(code=1008)
+        return
+
+    # Проверка прав (упрощенная, для MVP)
+    # В реальном проекте здесь нужна проверка токена ученика
     await manager.connect(websocket, room_id)
     try:
         while True:
             data = await websocket.receive_text()
-            payload = json.loads(data)
             
+            if len(data) > 4096:
+                continue
+
+            try:
+                payload = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+
             if "landmarks" in payload:
                 landmarks = payload["landmarks"]
                 hints = []
                 
-                if not landmarks:
-                    payload["hints"] = ["Вас плохо видно"]
-                elif len(landmarks) > 16:
+                if not isinstance(landmarks, list) or len(landmarks) != 33:
+                    continue
+
+                try:
                     r_sho, r_wri = landmarks[12], landmarks[16]
                     l_sho, l_wri = landmarks[11], landmarks[15]
+                    
                     if r_wri["y"] >= r_sho["y"] and l_wri["y"] >= l_sho["y"]:
-                        hints.append("Поднимите руки выше плеч")
-                    elif r_wri["y"] >= r_sho["y"] or l_wri["y"] >= l_sho["y"]:
-                        hints.append("Одна рука ниже плеча")
-                
+                        hints.append("Ученик: руки ниже плеч")
+                except (KeyError, TypeError, IndexError):
+                    continue
+
                 payload["hints"] = hints
                 data_to_send = json.dumps(payload)
             else:
-                data_to_send = data
+                continue
 
-            await manager.broadcast(data_to_send, room_id)
+            await manager.broadcast(data_to_send, room_id, websocket)
             
     except WebSocketDisconnect:
         manager.disconnect(websocket, room_id)

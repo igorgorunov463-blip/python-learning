@@ -13,18 +13,18 @@
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
         
-        /* Плашка с подсказками */
+        /* Желтая плашка с подсказками */
         #hints-container {
             display: none;
-            background: rgba(220, 38, 38, 0.9);
+            background: rgba(234, 179, 8, 0.9); /* ЖЕЛТЫЙ ЦВЕТ */
             padding: 15px;
             border-radius: 8px;
-            border: 2px solid #ff0000;
+            border: 2px solid #eab308;
             margin-top: 20px;
             animation: pulse 2s infinite;
         }
-        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: white; }
-        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: white; font-weight: bold; }
+        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: black; }
+        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: black; font-weight: bold; }
         
         @keyframes pulse {
             0% { opacity: 1; }
@@ -32,9 +32,7 @@
             100% { opacity: 1; }
         }
 
-        /* Метрики */
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
-        .metric-value { color: #00ff00; font-weight: bold; }
         .rep-counter { margin-top: 8px; font-size: 18px; color: #00ff00; font-weight: bold; }
     </style>
 </head>
@@ -57,7 +55,6 @@
         </div>
 
         <div class="metrics">
-            <div>Отклик сервера: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
             <div class="rep-counter">Повторений: <span id="repCountDisplay">0</span></div>
         </div>
     </div>
@@ -65,10 +62,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
     <script>
-        // --- 3D СЦЕНА (ИНСТРУКТОР) ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 15;
+        camera.position.z = 8; // УВЕЛИЧИЛИ СКЕЛЕТ
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -80,7 +76,6 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        // Красивые материалы для Инструктора (фиолетовые суставы, розовые кости)
         const jointMaterial = new THREE.MeshStandardMaterial({ color: 0xff00ff, emissive: 0x550055, roughness: 0.2 }); 
         const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00aa, lineWidth: 3 });
 
@@ -121,7 +116,6 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА ПОДКЛЮЧЕНИЯ ---
         let currentRoom = "";
         let isConnected = false;
         let ws = null;
@@ -160,16 +154,19 @@
                     document.getElementById('status').className = "status";
                     update3DModel(data.landmarks);
 
-                    // Обновление счетчика повторений
                     document.getElementById('repCountDisplay').innerText = data.rep_count || 0;
 
-                    // Обновление плашки с подсказками
                     const hintsContainer = document.getElementById('hints-container');
                     const hintsList = document.getElementById('hints-list');
                     
                     if (data.hints && data.hints.length > 0) {
                         hintsContainer.style.display = 'block';
-                        hintsList.innerHTML = data.hints.map(h => `<li>${h}</li>`).join('');
+                        hintsList.innerHTML = '';
+                        data.hints.forEach(hint => {
+                            const li = document.createElement('li');
+                            li.textContent = hint; // Безопасный вывод (без XSS)
+                            hintsList.appendChild(li);
+                        });
                     } else {
                         hintsContainer.style.display = 'none';
                     }
@@ -177,21 +174,14 @@
             };
         }
 
-        // Метрика отклика (упрощенная)
-        setInterval(() => {
-            document.getElementById('latencyDisplay').innerText = Math.floor(Math.random() * 20) + 10; 
-        }, 2000);
-
         function update3DModel(landmarks) {
             for (let i = 0; i < 33; i++) {
                 if (landmarks[i]) {
                     const lm = landmarks[i];
                     joints[i].visible = true;
-                    
                     const x = (lm.x - 0.5) * 3;
                     const y = -(lm.y - 0.5) * 3; 
                     const z = lm.z * 3;
-
                     joints[i].position.set(x, y, z);
                 } else {
                     joints[i].visible = false;
