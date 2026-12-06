@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 import psycopg2
 from psycopg2.extras import RealDictCursor
 import hashlib
@@ -66,6 +66,14 @@ def init_db():
         id SERIAL PRIMARY KEY,
         date TEXT NOT NULL,
         rep_count INTEGER NOT NULL
+    )
+    """)
+    # НОВАЯ ТАБЛИЦА ДЛЯ КОМНАТ
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS rooms (
+        id TEXT PRIMARY KEY,
+        instructor_id INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
     """)
     conn.commit()
@@ -228,35 +236,39 @@ def parse_url(req: ParseRequest, request: Request):
 def my_items_page(request: Request):
     if not current_user(request):
         return RedirectResponse(url="/login")
-    # ... логика my-items ...
     return templates.TemplateResponse(request=request, name="my_items.html", context={"items": []})
 
-# --- КОМНАТЫ (ЗАЩИЩЕННЫЕ) ---
-active_rooms = {} 
-MAX_ROOMS_PER_USER = 10
-
+# --- КОМНАТЫ (В БАЗЕ ДАННЫХ) ---
 @app.post("/create_room")
 def create_room(request: Request):
     user_id = current_user(request)
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
     
-    user_rooms = [r for r in active_rooms.values() if r.get("instructor_id") == user_id]
-    if len(user_rooms) >= MAX_ROOMS_PER_USER:
-        return JSONResponse({"error": "Лимит комнат (10)"}, status_code=400)
-    
     room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=6))
-    active_rooms[room_id] = {"instructor_id": user_id, "created_at": datetime.now()}
+    
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO rooms (id, instructor_id) VALUES (%s, %s)", (room_id, user_id))
+    conn.commit()
+    conn.close()
     
     return {"room_id": room_id, "link": f"/join/{room_id}"}
 
 @app.get("/join/{room_id}", response_class=HTMLResponse)
 def join_room(request: Request, room_id: str):
-    if room_id not in active_rooms:
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT * FROM rooms WHERE id = %s", (room_id,))
+    room = cursor.fetchone()
+    conn.close()
+
+    if not room:
         return HTMLResponse(content="<h1>Комната не найдена.</h1>", status_code=404)
+        
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
 
-# --- WEBSOCKET С ПРОВЕРКОЙ ВЛАДЕЛЬЦА ---
+# --- WEBSOCKET (ПЕРЕДАЧА И ПОДСКАЗКИ) ---
 class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, list[WebSocket]] = {}
@@ -285,7 +297,6 @@ manager = ConnectionManager()
 
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
-    # (В реальном проекте здесь нужно проверять, что клиент имеет право на комнату)
     await manager.connect(websocket, room_id)
     try:
         while True:
