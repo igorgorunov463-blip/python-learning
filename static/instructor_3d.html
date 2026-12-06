@@ -9,6 +9,7 @@
         .ui-panel { position: absolute; top: 20px; left: 20px; z-index: 10; background: rgba(30,30,30,0.9); padding: 20px; border-radius: 10px; border: 1px solid #444; max-width: 320px; }
         .status { color: #00ff00; font-weight: bold; font-size: 18px; }
         .waiting { color: #ffc107; font-weight: bold; font-size: 18px; }
+        .lost { color: #ff4444; font-weight: bold; font-size: 18px; }
         input { padding: 8px; border-radius: 5px; border: 1px solid #555; background: #222; color: white; margin-top: 10px; width: 100%; box-sizing: border-box; }
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
@@ -16,7 +17,7 @@
         /* Желтая плашка с подсказками */
         #hints-container {
             display: none;
-            background: rgba(234, 179, 8, 0.9); /* ЖЕЛТЫЙ ЦВЕТ */
+            background: rgba(234, 179, 8, 0.9);
             padding: 15px;
             border-radius: 8px;
             border: 2px solid #eab308;
@@ -64,7 +65,7 @@
     <script>
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 8; // УВЕЛИЧИЛИ СКЕЛЕТ
+        camera.position.z = 8; // Увеличили скелет
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -116,9 +117,11 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
+        // --- ЛОГИКА ПОДКЛЮЧЕНИЯ ---
         let currentRoom = "";
         let isConnected = false;
         let ws = null;
+        let lastMessageTime = Date.now(); // Время последнего сообщения
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
@@ -148,7 +151,9 @@
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}`);
             
             ws.onmessage = (event) => {
+                lastMessageTime = Date.now(); // Обновляем время при получении данных
                 const data = JSON.parse(event.data);
+                
                 if (data.landmarks) {
                     document.getElementById('status').innerText = "Статус: Ученик в сети!";
                     document.getElementById('status').className = "status";
@@ -164,7 +169,7 @@
                         hintsList.innerHTML = '';
                         data.hints.forEach(hint => {
                             const li = document.createElement('li');
-                            li.textContent = hint; // Безопасный вывод (без XSS)
+                            li.textContent = hint; // Безопасный вывод
                             hintsList.appendChild(li);
                         });
                     } else {
@@ -173,6 +178,14 @@
                 }
             };
         }
+
+        // Проверка на потерю связи (каждую секунду)
+        setInterval(() => {
+            if (isConnected && Date.now() - lastMessageTime > 3000) {
+                document.getElementById('status').innerText = "Статус: Связь потеряна 😢";
+                document.getElementById('status').className = "lost";
+            }
+        }, 1000);
 
         function update3DModel(landmarks) {
             for (let i = 0; i < 33; i++) {

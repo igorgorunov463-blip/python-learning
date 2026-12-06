@@ -16,9 +16,9 @@ import json
 import re
 import ipaddress
 import socket
+import time
 from urllib.parse import urlparse
 
-# Импортируем безопасность
 from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
     needs_rehash, make_session, read_session
@@ -245,7 +245,6 @@ def create_room(request: Request):
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
     
-    # Безопасный ID
     room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
     
     conn = get_db_connection()
@@ -269,7 +268,7 @@ def join_room(request: Request, room_id: str):
         
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
 
-# --- WEBSOCKET С ПРОВЕРКОЙ ПРАВ ---
+# --- WEBSOCKET ---
 class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, list[WebSocket]] = {}
@@ -298,6 +297,9 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 
+# --- ГИСТЕРЕЗИС ПОДСКАЗОК ---
+hint_timers = {} # { "room_123": {"hint": "текст", "start_time": 123456} }
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     conn = get_db_connection()
@@ -310,8 +312,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         await websocket.close(code=1008)
         return
 
-    # Проверка прав (упрощенная, для MVP)
-    # В реальном проекте здесь нужна проверка токена ученика
     await manager.connect(websocket, room_id)
     try:
         while True:
@@ -328,6 +328,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             if "landmarks" in payload:
                 landmarks = payload["landmarks"]
                 hints = []
+                now = time.time()
                 
                 if not isinstance(landmarks, list) or len(landmarks) != 33:
                     continue
@@ -336,8 +337,20 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     r_sho, r_wri = landmarks[12], landmarks[16]
                     l_sho, l_wri = landmarks[11], landmarks[15]
                     
+                    current_hint = ""
                     if r_wri["y"] >= r_sho["y"] and l_wri["y"] >= l_sho["y"]:
-                        hints.append("Ученик: руки ниже плеч")
+                        current_hint = "Ученик: руки ниже плеч"
+                    
+                    # ЛОГИКА ГИСТЕРЕЗИСА (1.5 секунды)
+                    if current_hint:
+                        if room_id not in hint_timers or hint_timers[room_id]["hint"] != current_hint:
+                            hint_timers[room_id] = {"hint": current_hint, "start_time": now}
+                        elif now - hint_timers[room_id]["start_time"] > 1.5:
+                            hints.append(current_hint)
+                    else:
+                        if room_id in hint_timers:
+                            del hint_timers[room_id]
+                            
                 except (KeyError, TypeError, IndexError):
                     continue
 
