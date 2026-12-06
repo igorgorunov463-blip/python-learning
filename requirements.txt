@@ -7,3 +7,12 @@ requests
 beautifulsoup4
 apscheduler
 psycopg2-binary
+fastapi
+uvicorn
+jinja2
+python-multipart
+pydantic
+requests
+beautifulsoup4
+psycopg2-binary
+itsdangerous
