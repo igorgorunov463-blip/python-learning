@@ -14,7 +14,6 @@
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
         
-        /* Желтая плашка с подсказками */
         #hints-container {
             display: none;
             background: rgba(234, 179, 8, 0.9);
@@ -57,6 +56,7 @@
 
         <div class="metrics">
             <div class="rep-counter">Повторений: <span id="repCountDisplay">0</span></div>
+            <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
         </div>
     </div>
 
@@ -65,7 +65,7 @@
     <script>
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 8; // Увеличили скелет
+        camera.position.z = 8;
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -117,11 +117,10 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // --- ЛОГИКА ПОДКЛЮЧЕНИЯ ---
         let currentRoom = "";
         let isConnected = false;
         let ws = null;
-        let lastMessageTime = Date.now(); // Время последнего сообщения
+        let lastMessageTime = Date.now();
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
@@ -151,7 +150,7 @@
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}`);
             
             ws.onmessage = (event) => {
-                lastMessageTime = Date.now(); // Обновляем время при получении данных
+                lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
                 
                 if (data.landmarks) {
@@ -169,7 +168,7 @@
                         hintsList.innerHTML = '';
                         data.hints.forEach(hint => {
                             const li = document.createElement('li');
-                            li.textContent = hint; // Безопасный вывод
+                            li.textContent = hint;
                             hintsList.appendChild(li);
                         });
                     } else {
@@ -179,13 +178,27 @@
             };
         }
 
-        // Проверка на потерю связи (каждую секунду)
         setInterval(() => {
             if (isConnected && Date.now() - lastMessageTime > 3000) {
                 document.getElementById('status').innerText = "Статус: Связь потеряна 😢";
                 document.getElementById('status').className = "lost";
             }
         }, 1000);
+
+        async function saveResult() {
+            const repCount = parseInt(document.getElementById('repCountDisplay').innerText);
+            if (repCount === 0) {
+                alert("Нет повторений для сохранения");
+                return;
+            }
+            try {
+                const response = await fetch(`/save_result?rep_count=${repCount}`, { method: 'POST' });
+                const data = await response.json();
+                alert(data.message);
+            } catch (e) {
+                alert("Ошибка сохранения");
+            }
+        }
 
         function update3DModel(landmarks) {
             for (let i = 0; i < 33; i++) {

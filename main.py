@@ -62,9 +62,11 @@ def init_db():
         title TEXT
     )
     """)
+    # Таблица результатов теперь с user_id
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS exercise_results (
         id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
         date TEXT NOT NULL,
         rep_count INTEGER NOT NULL
     )
@@ -268,7 +270,7 @@ def join_room(request: Request, room_id: str):
         
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
 
-# --- WEBSOCKET ---
+# --- WEBSOCKET С ГИСТЕРЕЗИСОМ ---
 class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, list[WebSocket]] = {}
@@ -298,7 +300,7 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 # --- ГИСТЕРЕЗИС ПОДСКАЗОК ---
-hint_timers = {} # { "room_123": {"hint": "текст", "start_time": 123456} }
+hint_timers = {} 
 
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
@@ -366,24 +368,31 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
 # --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ---
 @app.post("/save_result")
-def save_result(request: Request):
-    if not current_user(request):
+def save_result(request: Request, rep_count: int = 0):
+    user_id = current_user(request)
+    if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
+    
+    if rep_count <= 0:
+        return {"message": "Нет повторений для сохранения"}
+
     conn = get_db_connection()
     cursor = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cursor.execute("INSERT INTO exercise_results (date, rep_count) VALUES (%s, %s)", (now, 5))
+    cursor.execute("INSERT INTO exercise_results (user_id, date, rep_count) VALUES (%s, %s, %s)", (user_id, now, rep_count))
     conn.commit()
     conn.close()
-    return {"message": "Результат сохранен!"}
+    return {"message": f"Сохранено {rep_count} повторений!"}
 
 @app.get("/history", response_class=HTMLResponse)
 def history_page(request: Request):
-    if not current_user(request):
+    user_id = current_user(request)
+    if not user_id:
         return RedirectResponse(url="/login")
+    
     conn = get_db_connection()
     cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM exercise_results ORDER BY date DESC")
+    cursor.execute("SELECT * FROM exercise_results WHERE user_id = %s ORDER BY date DESC", (user_id,))
     results = cursor.fetchall()
     conn.close()
     return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
