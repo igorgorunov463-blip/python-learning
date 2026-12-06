@@ -12,7 +12,7 @@ from datetime import datetime
 import random
 import string
 import os
-import asyncio
+import json
 
 app = FastAPI(title="Avatar Mode Startup")
 
@@ -23,8 +23,8 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 def get_db_connection():
-    # Render выдает ссылку, которая начинается с postgres://
-    # psycopg2 иногда требует postgresql://
+    if not DATABASE_URL:
+        raise Exception("DATABASE_URL не задан")
     if DATABASE_URL.startswith("postgres://"):
         url = DATABASE_URL.replace("postgres://", "postgresql://", 1)
     else:
@@ -34,11 +34,10 @@ def get_db_connection():
 
 def init_db():
     if not DATABASE_URL:
-        print("ВНИМАНИЕ: DATABASE_URL не задан. Используется SQLite (для локального теста).")
+        print("ВНИМАНИЕ: DATABASE_URL не задан. База данных не инициализирована.")
         return
     conn = get_db_connection()
     cursor = conn.cursor()
-    # Таблица пользователей (SERIAL вместо AUTOINCREMENT)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -66,7 +65,6 @@ def init_db():
     conn.commit()
     conn.close()
 
-# Вызываем создание таблиц при старте
 try:
     init_db()
 except Exception as e:
@@ -209,7 +207,7 @@ def join_room(request: Request, room_id: str):
         return HTMLResponse(content="<h1>Комната не найдена или занятие уже закончилось.</h1><a href='/'>На главную</a>", status_code=404)
     return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
 
-# --- WEBSOCKET ---
+# --- WEBSOCKET И ПОДСКАЗКИ ---
 class ConnectionManager:
     def __init__(self):
         self.active_connections: dict[str, list[WebSocket]] = {}
@@ -242,18 +240,41 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     try:
         while True:
             data = await websocket.receive_text()
-            await manager.broadcast(data, room_id)
+            payload = json.loads(data)
+            
+            # Логика подсказок прямо в WebSocket (мгновенно)
+            if "landmarks" in payload:
+                landmarks = payload["landmarks"]
+                hints = []
+                
+                if len(landmarks) > 16:
+                    right_shoulder = landmarks[12]
+                    right_wrist = landmarks[16]
+                    left_shoulder = landmarks[11]
+                    left_wrist = landmarks[15]
+                    
+                    is_right_up = right_wrist["y"] < right_shoulder["y"]
+                    is_left_up = left_wrist["y"] < left_shoulder["y"]
+                    
+                    if not is_right_up and not is_left_up:
+                        hints.append("Поднимите руки выше плеч")
+                
+                payload["hints"] = hints
+                data_to_send = json.dumps(payload)
+            else:
+                data_to_send = data
+
+            await manager.broadcast(data_to_send, room_id)
+            
     except WebSocketDisconnect:
         manager.disconnect(websocket, room_id)
 
 # --- СОХРАНЕНИЕ И ИСТОРИЯ ---
 @app.post("/save_result")
 def save_result(request: Request):
-    # Упрощенная логика для сохранения
     conn = get_db_connection()
     cursor = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    # В реальном проекте счетчик берется из комнаты, сейчас просто заглушка
     cursor.execute("INSERT INTO exercise_results (date, rep_count) VALUES (%s, %s)", (now, 5))
     conn.commit()
     conn.close()
