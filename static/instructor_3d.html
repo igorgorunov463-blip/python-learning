@@ -213,14 +213,8 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        const jointMaterial = new THREE.MeshBasicMaterial({
-            color: 0x00ffff
-        });
-
-        const boneMaterial = new THREE.LineBasicMaterial({
-            color: 0xff00ff,
-            linewidth: 3
-        });
+                const jointMaterial = new THREE.MeshStandardMaterial({ color: 0xff00ff, emissive: 0x550055, roughness: 0.2 }); 
+        const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00aa, lineWidth: 3 });
 
         const joints = {};
         const bones = [];
