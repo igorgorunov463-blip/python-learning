@@ -212,12 +212,67 @@
                         document.getElementById('status').style.color = "#ffc107";
                     }
                 };
+                                // --- АУДИО WebRTC ---
+                const peerConnection = new RTCPeerConnection({
+                    iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+                });
+
+                // Получаем микрофон
+                let localStream;
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+                } catch (e) {
+                    console.log("Микрофон не доступен:", e);
+                }
+
+                // Отправляем ICE-кандидатов
+                peerConnection.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        ws.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
+                    }
+                };
+
+                // Получаем аудио от инструктора
+                peerConnection.ontrack = (event) => {
+                    const remoteStream = event.streams[0];
+                    const audioEl = document.createElement("audio");
+                    audioEl.srcObject = remoteStream;
+                    audioEl.autoplay = true;
+                    document.body.appendChild(audioEl);
+                };
+
+                // Создаем Offer и отправляем
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+                ws.send(JSON.stringify({ type: "offer", sdp: offer }));
+
+                // Обрабатываем входящие сигналы
+                ws.onmessage = async (event) => {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.type === "answer") {
+                        await peerConnection.setRemoteDescription(new RTCSessionDescription(data.sdp));
+                    } else if (data.type === "ice") {
+                        await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+                    } else if (data.hints) {
+                        // Показываем подсказки (как раньше)
+                        const hintDiv = document.getElementById('student-hint');
+                        if (data.hints && data.hints.length > 0) {
+                            hintDiv.style.display = 'block';
+                            hintDiv.innerText = data.hints[0];
+                        } else {
+                            hintDiv.style.display = 'none';
+                        }
+                    }
+                };
 
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
                 pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
+                        
                         // Проверка кадра (видны ли плечи и колени)
                         if (!framingChecked) {
                             const leftShoulder = results.poseLandmarks[11];

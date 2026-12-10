@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Инструктор (Группа)</title>
+    <title>3D Инструктор (Группа + Аудио)</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
@@ -17,7 +17,6 @@
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
         .metric-value { color: #00ff00; font-weight: bold; }
         
-        /* Сетка для учеников */
         #students-grid {
             position: absolute;
             bottom: 20px;
@@ -60,7 +59,6 @@
         </div>
     </div>
 
-    <!-- Сетка учеников -->
     <div id="students-grid"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -69,7 +67,7 @@
         // --- 3D СЦЕНА ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 25; // Отодвинули, чтобы видеть всех
+        camera.position.z = 25;
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -81,15 +79,10 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        // Хранилище скелетов
         const studentSkeletons = {}; 
-        const studentNames = {}; // Имена учеников
-
-        // Палитра цветов для разных учеников
         const colors = [0xff00ff, 0x00ffff, 0xffaa00, 0x00ff00, 0xffff00, 0xff5555, 0x00ffaa, 0xaa00ff, 0xff8800];
         let colorIndex = 0;
 
-        // Создание скелета для ученика
         function createSkeleton(studentId) {
             const joints = {};
             const bones = [];
@@ -123,7 +116,6 @@
 
             studentSkeletons[studentId] = { joints, bones, color };
             
-            // Добавляем карточку ученика в сетку
             const grid = document.getElementById('students-grid');
             const card = document.createElement('div');
             card.className = 'student-card';
@@ -136,7 +128,6 @@
             grid.appendChild(card);
         }
 
-        // Обновление скелета
         function update3DModel(studentId, landmarks, hints, repCount) {
             if (!studentSkeletons[studentId]) {
                 createSkeleton(studentId);
@@ -144,7 +135,6 @@
 
             const skeleton = studentSkeletons[studentId];
             
-            // Обновляем позиции
             for (let i = 0; i < 33; i++) {
                 if (landmarks[i]) {
                     const lm = landmarks[i];
@@ -158,7 +148,6 @@
                 }
             }
 
-            // Обновляем линии
             skeleton.bones.forEach(bone => {
                 const p1 = skeleton.joints[bone.pair[0]].position;
                 const p2 = skeleton.joints[bone.pair[1]].position;
@@ -171,7 +160,6 @@
                 }
             });
 
-            // Обновляем карточку
             const card = document.getElementById(`card-${studentId}`);
             if (card) {
                 const statusEl = card.querySelector('.status');
@@ -179,7 +167,7 @@
                 
                 if (hints && hints.length > 0) {
                     statusEl.textContent = hints[0];
-                    statusEl.style.color = '#ffaa00'; // Желтый для ошибок
+                    statusEl.style.color = '#ffaa00';
                 } else {
                     statusEl.textContent = 'Всё ок';
                     statusEl.style.color = '#00ff00';
@@ -209,6 +197,10 @@
         let ws = null;
         let lastMessageTime = Date.now();
         let studentCount = 0;
+        
+        // --- АУДИО WebRTC ---
+        const peerConnections = {};
+        let instructorStream = null;
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
@@ -233,7 +225,14 @@
             }
         }
 
-        function connectWebSocket() {
+        async function connectWebSocket() {
+            // Получаем микрофон инструктора
+            try {
+                instructorStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (e) {
+                console.log("Микрофон инструктора не доступен:", e);
+            }
+
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
             
             ws.onopen = () => {
@@ -241,12 +240,46 @@
                 document.getElementById('status').innerText = "Статус: Подключено, ждем учеников...";
             };
 
-            ws.onmessage = (event) => {
+            ws.onmessage = async (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
                 
-                if (data.students) {
-                    // Обновляем всех учеников
+                // Обработка аудио-сигналов от ученика
+                if (data.type === "offer") {
+                    const studentId = data.student_id || "default";
+                    const pc = new RTCPeerConnection({
+                        iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+                    });
+                    peerConnections[studentId] = pc;
+
+                    if (instructorStream) {
+                        instructorStream.getTracks().forEach(track => pc.addTrack(track, instructorStream));
+                    }
+
+                    pc.onicecandidate = (e) => {
+                        if (e.candidate) {
+                            ws.send(JSON.stringify({ type: "ice", candidate: e.candidate, student_id: studentId }));
+                        }
+                    };
+
+                    pc.ontrack = (e) => {
+                        const remoteStream = e.streams[0];
+                        const audioEl = document.createElement("audio");
+                        audioEl.srcObject = remoteStream;
+                        audioEl.autoplay = true;
+                        document.body.appendChild(audioEl);
+                    };
+
+                    await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+                    const answer = await pc.createAnswer();
+                    await pc.setLocalDescription(answer);
+                    ws.send(JSON.stringify({ type: "answer", sdp: answer, student_id: studentId }));
+                } else if (data.type === "ice") {
+                    const studentId = data.student_id || "default";
+                    if (peerConnections[studentId]) {
+                        await peerConnections[studentId].addIceCandidate(new RTCIceCandidate(data.candidate));
+                    }
+                } else if (data.students) {
                     studentCount = data.students.length;
                     document.getElementById('status').innerText = `Статус: Учеников в сети: ${studentCount}`;
                     
@@ -264,7 +297,6 @@
             };
         }
 
-        // Проверка на потерю связи
         setInterval(() => {
             if (isConnected && Date.now() - lastMessageTime > 5000) {
                 document.getElementById('status').innerText = "Статус: Связь потеряна";
@@ -277,13 +309,22 @@
                 alert("Нет учеников для сохранения");
                 return;
             }
-            try {
-                const response = await fetch(`/save_result?rep_count=${studentCount}`, { method: 'POST' });
-                const data = await response.json();
-                alert(data.message);
-            } catch (e) {
-                alert("Ошибка сохранения");
+            for (const studentId in studentSkeletons) {
+                const card = document.getElementById(`card-${studentId}`);
+                if (card) {
+                    const repEl = card.querySelector('.rep-count');
+                    const repCount = parseInt(repEl.textContent) || 0;
+                    
+                    if (repCount > 0) {
+                        try {
+                            await fetch(`/save_result?student_name=${encodeURIComponent(studentId)}&rep_count=${repCount}`, { method: 'POST' });
+                        } catch (e) {
+                            console.error(`Ошибка сохранения для ${studentId}:`, e);
+                        }
+                    }
+                }
             }
+            alert("Результаты всех учеников сохранены!");
         }
     </script>
 </body>
