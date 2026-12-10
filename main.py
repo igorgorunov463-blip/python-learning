@@ -70,11 +70,12 @@ def init_db():
     )
     """)
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS rooms (
-        id TEXT PRIMARY KEY,
-        instructor_id INTEGER NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        student_token TEXT
+    CREATE TABLE IF NOT EXISTS exercise_results (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        student_name TEXT NOT NULL,
+        date TEXT NOT NULL,
+        rep_count INTEGER NOT NULL
     )
     """)
     cursor.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS student_token TEXT")
@@ -320,6 +321,39 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     await websocket.accept()
     await hub.join(room_id, role, websocket)
     budget = MsgBudget()
+    # --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ---
+@app.post("/save_result")
+def save_result(request: Request, student_name: str = "Ученик", rep_count: int = 0):
+    user_id = current_user(request)
+    if not user_id:
+        return JSONResponse({"error": "Не авторизован"}, status_code=401)
+    
+    if rep_count <= 0:
+        return {"message": "Нет повторений для сохранения"}
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cursor.execute(
+        "INSERT INTO exercise_results (user_id, student_name, date, rep_count) VALUES (%s, %s, %s, %s)", 
+        (user_id, student_name, now, rep_count)
+    )
+    conn.commit()
+    conn.close()
+    return {"message": f"Сохранено {rep_count} повторений для {student_name}!"}
+
+@app.get("/history", response_class=HTMLResponse)
+def history_page(request: Request):
+    user_id = current_user(request)
+    if not user_id:
+        return RedirectResponse(url="/login")
+    
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT * FROM exercise_results WHERE user_id = %s ORDER BY date DESC", (user_id,))
+    results = cursor.fetchall()
+    conn.close()
+    return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
 
     # Если это ученик, добавляем его в список комнаты
     if role == "student":
