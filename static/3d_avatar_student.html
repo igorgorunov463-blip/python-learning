@@ -28,6 +28,49 @@
             z-index: 20;
             box-shadow: 0 4px 15px rgba(0,0,0,0.5);
         }
+
+        /* Оверлей для проверки кадра */
+        #framing-hint {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.85);
+            z-index: 30;
+        }
+        .framing-box {
+            border: 4px dashed #00ff00;
+            width: 50%;
+            height: 70%;
+            border-radius: 20px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .framing-text {
+            color: #00ff00;
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+        }
+        .framing-btn {
+            margin-top: 20px;
+            padding: 15px 30px;
+            font-size: 20px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -42,6 +85,15 @@
 
     <!-- Оверлей для подсказок -->
     <div id="student-hint">Подсказка</div>
+
+    <!-- Оверлей для проверки кадра -->
+    <div id="framing-hint" style="display: none;">
+        <div class="framing-box">
+            <div class="framing-text">Поставьте телефон так, чтобы были видны голова и ноги</div>
+            <div class="framing-text">⬆️ Встаньте в этот контур ⬆️</div>
+        </div>
+        <button class="framing-btn" onclick="document.getElementById('framing-hint').style.display='none'">Я готов(а)</button>
+    </div>
 
     <video id="video" autoplay playsinline></video>
 
@@ -112,7 +164,10 @@
         const roomToken = urlParams.get('t') || '';
         const studentId = urlParams.get('student_id') || "Ученик_" + Math.floor(Math.random() * 100);
         
-        document.getElementById('room-info').innerText = "Комната: " + roomId;
+        document.getElementById('room-info').innerText = "Комната: " + roomId + " | Вы: " + studentId;
+
+        let framingChecked = false;
+        let hintTimeout;
 
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
@@ -122,12 +177,30 @@
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 video.srcObject = stream;
 
-                // Подключаем WebSocket с токеном и ролью
-                                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
+                // Показываем контур для проверки кадра
+                document.getElementById('framing-hint').style.display = 'flex';
+
+                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
                 
                 ws.onopen = () => {
                     document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
                     document.getElementById('status').style.color = "#28a745";
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        const hintDiv = document.getElementById('student-hint');
+                        
+                        if (data.hints && data.hints.length > 0) {
+                            hintDiv.style.display = 'block';
+                            hintDiv.innerText = data.hints[0];
+                        } else {
+                            hintDiv.style.display = 'none';
+                        }
+                    } catch (e) {
+                        // Игнорируем ошибки парсинга
+                    }
                 };
 
                 ws.onclose = (event) => {
@@ -145,6 +218,18 @@
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
+                        // Проверка кадра (видны ли плечи и колени)
+                        if (!framingChecked) {
+                            const leftShoulder = results.poseLandmarks[11];
+                            const rightKnee = results.poseLandmarks[26];
+                            
+                            // Если плечи и колени видны (visibility > 0.5), убираем подсказку
+                            if (leftShoulder.visibility > 0.5 && rightKnee.visibility > 0.5) {
+                                document.getElementById('framing-hint').style.display = 'none';
+                                framingChecked = true;
+                            }
+                        }
+                        
                         update3DModel(results.poseLandmarks);
                         if (ws.readyState === WebSocket.OPEN) {
                             ws.send(JSON.stringify({ 
@@ -170,15 +255,6 @@
                 document.getElementById('status').style.color = "#dc3545";
             }
         }
-
-        // --- ПОЛУЧЕНИЕ ПОДСКАЗОК ОТ СЕРВЕРА ---
-        // Мы должны слушать WebSocket на предмет подсказок.
-        // Но в текущей архитектуре ученик отправляет данные, а не получает.
-        // Поэтому подсказки для ученика нужно передавать через отдельный канал или
-        // в ответ на его сообщения (что сложно). 
-        // Пока оставим задел: ученик получает подсказки через WebSocket, 
-        // если сервер их пришлет (в будущем).
-        // Для MVP можно просто отображать локальную подсказку на основе анализа.
 
         function update3DModel(landmarks) {
             for (let i = 0; i < 33; i++) {
