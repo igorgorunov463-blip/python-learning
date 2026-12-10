@@ -282,9 +282,10 @@
                         // Отправляем координаты инструктору
                         if (ws.readyState === WebSocket.OPEN) {
 
-                            ws.send(JSON.stringify({
-                                landmarks: results.poseLandmarks
-                            }));
+                            ws.send(JSON.stringify({ 
+    landmarks: results.poseLandmarks,
+    timestamp: Date.now() // Добавляем время отправки
+}));
 
                         }
                     }

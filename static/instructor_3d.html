@@ -149,17 +149,17 @@
         function connectWebSocket() {
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}`);
             
-            ws.onmessage = (event) => {
+                        ws.onmessage = (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
                 
                 if (data.landmarks) {
-                    document.getElementById('status').innerText = "Статус: Ученик в сети!";
-                    document.getElementById('status').className = "status";
-                    update3DModel(data.landmarks);
-
-                    document.getElementById('repCountDisplay').innerText = data.rep_count || 0;
-
+                    // Вычисляем задержку
+                    if (data.timestamp) {
+                        const latency = Date.now() - data.timestamp;
+                        document.getElementById('latencyDisplay').innerText = latency;
+                    }
+                    // ... остальной код ...
                     const hintsContainer = document.getElementById('hints-container');
                     const hintsList = document.getElementById('hints-list');
                     
@@ -230,3 +230,7 @@
     </script>
 </body>
 </html>
+        <div class="metrics">
+            <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
+            <div class="rep-counter">Повторений: <span id="repCountDisplay">0</span></div>
+            <!-- ... -->

@@ -62,7 +62,6 @@ def init_db():
         title TEXT
     )
     """)
-    # Таблица результатов теперь с user_id
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS exercise_results (
         id SERIAL PRIMARY KEY,
@@ -247,10 +246,14 @@ def create_room(request: Request):
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
     
-    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
-    
     conn = get_db_connection()
     cursor = conn.cursor()
+    
+    # УДАЛЯЕМ СТАРЫЕ КОМНАТЫ (СТАРШЕ 12 ЧАСОВ)
+    cursor.execute("DELETE FROM rooms WHERE created_at < NOW() - INTERVAL '12 hours'")
+    conn.commit()
+    
+    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
     cursor.execute("INSERT INTO rooms (id, instructor_id) VALUES (%s, %s)", (room_id, user_id))
     conn.commit()
     conn.close()
