@@ -110,6 +110,7 @@
         const urlParams = new URLSearchParams(window.location.search);
         const roomId = urlParams.get('room') || '';
         const roomToken = urlParams.get('t') || '';
+        const studentId = urlParams.get('student_id') || "Ученик_" + Math.floor(Math.random() * 100);
         
         document.getElementById('room-info').innerText = "Комната: " + roomId;
 
@@ -122,7 +123,7 @@
                 video.srcObject = stream;
 
                 // Подключаем WebSocket с токеном и ролью
-                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}`);
+                                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
                 
                 ws.onopen = () => {
                     document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";

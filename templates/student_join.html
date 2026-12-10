@@ -7,8 +7,10 @@
 </head>
 <body class="bg-black text-white flex items-center justify-center h-screen font-sans">
     <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md w-full">
-        <h1 class="text-3xl font-bold text-green-400 mb-4">Добро пожаловать!</h1>
-        <p class="text-zinc-300 mb-8">Вы подключены к занятию. Нажмите кнопку ниже, чтобы разрешить камеру и начать.</p>
+                <h1 class="text-3xl font-bold text-green-400 mb-4">Добро пожаловать!</h1>
+        <p class="text-zinc-300 mb-4">Введите ваше имя, чтобы инструктор видел, кто вы.</p>
+        
+        <input type="text" id="studentName" placeholder="Ваше имя" class="w-full p-3 mb-4 bg-zinc-800 rounded-lg text-white placeholder-zinc-500 border border-zinc-700">
         
         <button onclick="startCamera()" class="w-full p-4 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold text-xl transition">
             🎥 Включить камеру и начать
@@ -21,12 +23,13 @@
         const roomId = "{{ room_id }}";
         const roomToken = "{{ token }}"; // <--- ТОКЕН ИЗ ССЫЛКИ
 
-        async function startCamera() {
-            const statusDiv = document.getElementById('status');
-            statusDiv.classList.remove('hidden');
-            statusDiv.innerText = "Запрос доступа к камере...";
-            statusDiv.className = "mt-4 text-yellow-400 font-bold";
-
+               async function startCamera() {
+            const studentName = document.getElementById('studentName').value.trim() || "Ученик";
+            // ... (код проверки камеры) ...
+            
+            // Переходим на 3D-аватар с именем
+            window.location.href = `/static/3d_avatar_student.html?room=${roomId}&t=${roomToken}&student_id=${encodeURIComponent(studentName)}`;
+        }
             try {
                 // Запрашиваем камеру один раз
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
