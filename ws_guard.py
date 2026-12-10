@@ -111,8 +111,54 @@ def same_token(a, b):
 
 def origin_ok(origin, host, allowed_origins):
     if not origin:
-        return True  # Некоторые клиенты не передают Origin
+        return True
     parsed = urlparse(origin)
     if parsed.netloc == host:
         return True
     return origin in allowed_origins
+
+def count_exercise(landmarks, exercise_type, state):
+    """
+    Считает повторения для разных упражнений.
+    state — словарь для хранения предыдущего состояния (например, был ли человек внизу).
+    """
+    if not landmarks or len(landmarks) < 33:
+        return 0
+    
+    try:
+        left_shoulder = landmarks[11]
+        right_shoulder = landmarks[12]
+        left_hip = landmarks[23]
+        right_hip = landmarks[24]
+        left_knee = landmarks[25]
+        right_knee = landmarks[26]
+        
+        shoulder_y = (left_shoulder["y"] + right_shoulder["y"]) / 2
+        hip_y = (left_hip["y"] + right_hip["y"]) / 2
+        knee_y = (left_knee["y"] + right_knee["y"]) / 2
+        
+        if exercise_type == "squat":
+            # Приседание: бедра опускаются ниже колен
+            is_down = hip_y > knee_y
+            if is_down and not state.get("squat_down", False):
+                state["squat_down"] = True
+                return 1
+            elif not is_down and state.get("squat_down", False):
+                state["squat_down"] = False
+            return 0
+            
+        elif exercise_type == "pushup":
+            # Поднятие рук: запястье выше плеча
+            left_wrist = landmarks[15]
+            right_wrist = landmarks[16]
+            is_up = (left_wrist["y"] < left_shoulder["y"]) and (right_wrist["y"] < right_shoulder["y"])
+            if is_up and not state.get("arms_up", False):
+                state["arms_up"] = True
+                return 1
+            elif not is_up and state.get("arms_up", False):
+                state["arms_up"] = False
+            return 0
+            
+    except (KeyError, IndexError, TypeError):
+        pass
+    return 0
