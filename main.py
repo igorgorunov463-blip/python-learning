@@ -285,7 +285,7 @@ def join_room(request: Request, room_id: str, t: str = ""):
         request=request, name="student_join.html", context={"room_id": room_id, "token": t}
     )
 
-# --- WEBSOCKET (ГРУППА) ---
+# --- WEBSOCKET (ГРУППА + АУДИО) ---
 hub = RoomHub()
 hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
@@ -326,7 +326,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     if role == "student":
         if room_id not in room_students:
             room_students[room_id] = {}
-        room_students[room_id][student_id] = {"landmarks": None, "hints": [], "rep_count": 0}
+        room_students[room_id][student_id] = {"landmarks": None, "hints": [], "rep_count": 0, "ws": websocket}
         await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": student_id}))
 
     try:
@@ -345,6 +345,22 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
             try:
                 payload = json.loads(data)
+                
+                # --- ОБРАБОТКА АУДИО-СИГНАЛОВ ---
+                if "type" in payload and payload["type"] in ("offer", "answer", "ice"):
+                    if role == "student":
+                        await hub.to_instructor(room_id, json.dumps(payload))
+                    else:
+                        if room_id in room_students:
+                            for s_id, s_data in room_students[room_id].items():
+                                if "ws" in s_data:
+                                    try:
+                                        await s_data["ws"].send_text(json.dumps(payload))
+                                    except:
+                                        pass
+                    continue
+                # --- КОНЕЦ ОБРАБОТКИ АУДИО ---
+
                 frame = clean_frame(payload)
             except (json.JSONDecodeError, ValueError):
                 continue
@@ -373,11 +389,9 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             frame["student_id"] = student_id
             
             if room_id in room_students and student_id in room_students[room_id]:
-                room_students[room_id][student_id] = {
-                    "landmarks": frame["landmarks"],
-                    "hints": frame["hints"],
-                    "rep_count": frame["rep_count"]
-                }
+                room_students[room_id][student_id]["landmarks"] = frame["landmarks"]
+                room_students[room_id][student_id]["hints"] = frame["hints"]
+                room_students[room_id][student_id]["rep_count"] = frame["rep_count"]
             
             all_students = []
             for s_id, s_data in room_students.get(room_id, {}).items():
