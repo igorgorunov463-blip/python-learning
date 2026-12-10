@@ -151,7 +151,7 @@
         }
 
         function connectWebSocket() {
-            ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}`);
+            ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
             
             ws.onmessage = (event) => {
                 lastMessageTime = Date.now();
