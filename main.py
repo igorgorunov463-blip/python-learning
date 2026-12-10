@@ -77,7 +77,6 @@ def init_db():
         student_token TEXT
     )
     """)
-    # Добавляем колонку, если её нет (для старых баз)
     cursor.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS student_token TEXT")
     conn.commit()
     conn.close()
@@ -185,7 +184,62 @@ def dashboard_page(request: Request):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
-# --- КОМНАТЫ (С СЕКРЕТОМ) ---
+# --- ПАРСЕР ---
+def is_public_http_url(url: str) -> bool:
+    try:
+        parts = urlparse(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            return False
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        for info in socket.getaddrinfo(parts.hostname, port):
+            ip = ipaddress.ip_address(info[4][0])
+            if (ip.is_private or ip.is_loopback or ip.is_link_local or 
+                ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+                return False
+            return True
+    except Exception:
+        return False
+    return False
+
+@app.get("/parser", response_class=HTMLResponse)
+def parser_page(request: Request):
+    if not current_user(request):
+        return RedirectResponse(url="/login")
+    return templates.TemplateResponse(request=request, name="parser.html")
+
+class ParseRequest(BaseModel):
+    url: str
+
+@app.post("/parse")
+def parse_url(req: ParseRequest, request: Request):
+    if not current_user(request):
+        return JSONResponse({"error": "Не авторизован"}, status_code=401)
+    if not is_public_http_url(req.url):
+        return JSONResponse({"error": "Недопустимый адрес"}, status_code=400)
+    try:
+        headers = {'User-Agent': 'Mozilla/5.0'}
+        response = requests.get(req.url, headers=headers, timeout=10, allow_redirects=False)
+        response.encoding = 'utf-8'
+        soup = BeautifulSoup(response.text, "html.parser")
+        
+        price_element = soup.find("p", class_="price_color")
+        title_element = soup.find("h1")
+        title = title_element.get_text(strip=True) if title_element else "Книга"
+        
+        if price_element:
+            clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
+            return {"title": title, "price": clean_price, "advice": "Отличная книга!"}
+        return JSONResponse({"error": "Не удалось найти цену"}, status_code=400)
+    except Exception:
+        return JSONResponse({"error": "Не удалось загрузить страницу"}, status_code=500)
+
+@app.get("/my-items", response_class=HTMLResponse)
+def my_items_page(request: Request):
+    if not current_user(request):
+        return RedirectResponse(url="/login")
+    return templates.TemplateResponse(request=request, name="my_items.html", context={"items": []})
+
+# --- КОМНАТЫ ---
 @app.post("/create_room")
 def create_room(request: Request):
     user_id = current_user(request)
@@ -230,7 +284,7 @@ def join_room(request: Request, room_id: str, t: str = ""):
         request=request, name="student_join.html", context={"room_id": room_id, "token": t}
     )
 
-# --- WEBSOCKET С ПРОВЕРКОЙ ПРАВ ---
+# --- WEBSOCKET ---
 hub = RoomHub()
 hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
@@ -271,7 +325,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             data = await websocket.receive_text()
             
             if role != "student":
-                continue  # Инструктор только смотрит
+                continue
 
             if len(data) > MAX_BYTES:
                 await websocket.close(code=1009)
@@ -290,7 +344,15 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 continue
 
             frame["hints"] = hints.update(room_id, hint_for(frame["landmarks"]))
+            
+            # Отправляем Инструктору
             await hub.to_instructor(room_id, json.dumps(frame))
+            
+            # Отправляем Ученику (чтобы он видел подсказку)
+            try:
+                await websocket.send_text(json.dumps(frame))
+            except:
+                pass
             
     except WebSocketDisconnect:
         pass

@@ -10,6 +10,24 @@
         video { display: none; }
         button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
         #status { color: #ffc107; margin-top: 10px; font-weight: bold; }
+        
+        /* Оверлей для подсказок ученику */
+        #student-hint {
+            display: none;
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(234, 179, 8, 0.95);
+            color: black;
+            padding: 20px 40px;
+            border-radius: 15px;
+            font-size: 28px;
+            font-weight: bold;
+            text-align: center;
+            z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
     </style>
 </head>
 <body>
@@ -21,6 +39,9 @@
         <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
         <div id="status">Статус: Ожидание...</div>
     </div>
+
+    <!-- Оверлей для подсказок -->
+    <div id="student-hint">Подсказка</div>
 
     <video id="video" autoplay playsinline></video>
 
@@ -88,9 +109,8 @@
         const video = document.getElementById('video');
         const urlParams = new URLSearchParams(window.location.search);
         const roomId = urlParams.get('room') || '';
-        const roomToken = urlParams.get('t') || ''; // Секретный токен
+        const roomToken = urlParams.get('t') || '';
         
-        // Показываем ID комнаты
         document.getElementById('room-info').innerText = "Комната: " + roomId;
 
         async function startStudent() {
@@ -128,7 +148,7 @@
                         if (ws.readyState === WebSocket.OPEN) {
                             ws.send(JSON.stringify({ 
                                 landmarks: results.poseLandmarks,
-                                timestamp: Date.now() // Добавляем время отправки
+                                timestamp: Date.now()
                             }));
                         }
                     } else {
@@ -149,6 +169,15 @@
                 document.getElementById('status').style.color = "#dc3545";
             }
         }
+
+        // --- ПОЛУЧЕНИЕ ПОДСКАЗОК ОТ СЕРВЕРА ---
+        // Мы должны слушать WebSocket на предмет подсказок.
+        // Но в текущей архитектуре ученик отправляет данные, а не получает.
+        // Поэтому подсказки для ученика нужно передавать через отдельный канал или
+        // в ответ на его сообщения (что сложно). 
+        // Пока оставим задел: ученик получает подсказки через WebSocket, 
+        // если сервер их пришлет (в будущем).
+        // Для MVP можно просто отображать локальную подсказку на основе анализа.
 
         function update3DModel(landmarks) {
             for (let i = 0; i < 33; i++) {

@@ -10,6 +10,24 @@
         video { display: none; }
         button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin-top: 10px; }
         #status { color: #ffc107; margin-top: 10px; font-weight: bold; }
+        
+        /* Оверлей для подсказок ученику */
+        #student-hint {
+            display: none;
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(234, 179, 8, 0.95);
+            color: black;
+            padding: 20px 40px;
+            border-radius: 15px;
+            font-size: 28px;
+            font-weight: bold;
+            text-align: center;
+            z-index: 20;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
     </style>
 </head>
 <body>
@@ -22,6 +40,9 @@
         <div id="status">Статус: Ожидание...</div>
     </div>
 
+    <!-- Оверлей для подсказок -->
+    <div id="student-hint">Подсказка</div>
+
     <video id="video" autoplay playsinline></video>
 
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
@@ -32,7 +53,7 @@
         // --- 3D СЦЕНА (УЧЕНИК) ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 15;
+        camera.position.z = 8;
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -44,9 +65,8 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        // Более красивые материалы для Ученика
         const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x005500, roughness: 0.2 });
-        const boneMaterial = new THREE.LineBasicMaterial({ color: 0x00aaff, linewidth: 3 });
+        const boneMaterial = new THREE.LineBasicMaterial({ color: 0x00aaff, lineWidth: 3 });
 
         const joints = {};
         const bones = [];
@@ -88,8 +108,10 @@
         // --- ЛОГИКА ---
         const video = document.getElementById('video');
         const urlParams = new URLSearchParams(window.location.search);
-        const roomId = urlParams.get('room') || ("room_" + Math.floor(1000 + Math.random() * 9000));
-        document.getElementById('room-info').innerText = "Ваш ID для инструктора: " + roomId;
+        const roomId = urlParams.get('room') || '';
+        const roomToken = urlParams.get('t') || '';
+        
+        document.getElementById('room-info').innerText = "Комната: " + roomId;
 
         async function startStudent() {
             document.getElementById('startBtn').disabled = true;
@@ -99,11 +121,38 @@
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 video.srcObject = stream;
 
-                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}`);
+                const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}`);
                 
                 ws.onopen = () => {
                     document.getElementById('status').innerText = "Статус: В эфире! (Данные идут)";
                     document.getElementById('status').style.color = "#28a745";
+                };
+
+                // Прием подсказок от сервера
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        const hintDiv = document.getElementById('student-hint');
+                        
+                        if (data.hints && data.hints.length > 0) {
+                            hintDiv.style.display = 'block';
+                            hintDiv.innerText = data.hints[0];
+                        } else {
+                            hintDiv.style.display = 'none';
+                        }
+                    } catch (e) {
+                        // Игнорируем ошибки парсинга
+                    }
+                };
+
+                ws.onclose = (event) => {
+                    if (event.code === 1008) {
+                        document.getElementById('status').innerText = "Ошибка: Нет доступа к комнате";
+                        document.getElementById('status').style.color = "#dc3545";
+                    } else {
+                        document.getElementById('status').innerText = "Связь прервана";
+                        document.getElementById('status').style.color = "#ffc107";
+                    }
                 };
 
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
@@ -113,7 +162,10 @@
                     if (results.poseLandmarks) {
                         update3DModel(results.poseLandmarks);
                         if (ws.readyState === WebSocket.OPEN) {
-                            ws.send(JSON.stringify({ landmarks: results.poseLandmarks }));
+                            ws.send(JSON.stringify({ 
+                                landmarks: results.poseLandmarks,
+                                timestamp: Date.now()
+                            }));
                         }
                     } else {
                         if (ws.readyState === WebSocket.OPEN) {
