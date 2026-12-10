@@ -18,7 +18,8 @@
     </div>
 
     <script>
-        const roomId = "{{ room_id }}"; // ID комнаты из FastAPI
+        const roomId = "{{ room_id }}";
+        const roomToken = "{{ token }}"; // <--- ТОКЕН ИЗ ССЫЛКИ
 
         async function startCamera() {
             const statusDiv = document.getElementById('status');
@@ -27,18 +28,20 @@
             statusDiv.className = "mt-4 text-yellow-400 font-bold";
 
             try {
-                // Здесь мы позже добавим логику камеры и отправки на сервер
-                // Пока просто проверяем, что камера включается
+                // Запрашиваем камеру один раз
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                statusDiv.innerText = "Камера включена! Перенаправление...";
+                
+                // Останавливаем поток (он нам нужен был только для разрешения)
+                stream.getTracks().forEach(track => track.stop());
+                
+                statusDiv.innerText = "Камера разрешена! Переход...";
                 statusDiv.className = "mt-4 text-green-400 font-bold";
                 
-                                // Переходим на страницу 3D-аватара и передаем ID комнаты в адресе
-                window.location.href = `/static/3d_avatar_student.html?room=${roomId}`;
+                // Переходим на 3D-аватар с токеном
+                window.location.href = `/static/3d_avatar_student.html?room=${roomId}&t=${roomToken}`;
                 
-                alert("Камера работает! Дальше мы добавим 3D-аватар.");
-                        } catch (e) {
-                // Если произошла ошибка (доступ запрещен или камеры нет)
+            } catch (e) {
+                // Красивая ошибка
                 document.getElementById('status').innerHTML = `
                     <div class="bg-red-900/50 border border-red-500 p-4 rounded-lg text-left mt-4">
                         <h3 class="text-red-400 font-bold mb-2">Ой! Камера не работает 😢</h3>
