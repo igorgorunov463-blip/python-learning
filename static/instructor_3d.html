@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>3D Инструктор</title>
+    <title>3D Инструктор (Группа)</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #050505; color: white; font-family: sans-serif; }
         #canvas-container { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; }
@@ -14,27 +14,31 @@
         button { padding: 8px 15px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 10px; font-weight: bold; width: 100%; }
         button:hover { background: #0056b3; }
         
-        #hints-container {
-            display: none;
-            background: rgba(234, 179, 8, 0.9);
-            padding: 15px;
-            border-radius: 8px;
-            border: 2px solid #eab308;
-            margin-top: 20px;
-            animation: pulse 2s infinite;
-        }
-        #hints-container h3 { margin: 0 0 5px 0; font-size: 18px; color: black; }
-        #hints-list { margin: 0; padding-left: 0; list-style: none; font-size: 16px; color: black; font-weight: bold; }
-        
-        @keyframes pulse {
-            0% { opacity: 1; }
-            50% { opacity: 0.8; }
-            100% { opacity: 1; }
-        }
-
         .metrics { margin-top: 15px; font-size: 14px; color: #aaa; border-top: 1px solid #444; padding-top: 10px; }
         .metric-value { color: #00ff00; font-weight: bold; }
-        .rep-counter { margin-top: 8px; font-size: 18px; color: #00ff00; font-weight: bold; }
+        
+        /* Сетка для учеников */
+        #students-grid {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            z-index: 20;
+            max-width: 400px;
+        }
+        .student-card {
+            background: rgba(30,30,30,0.9);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            font-size: 12px;
+            text-align: center;
+        }
+        .student-card .name { font-weight: bold; color: #00ffff; }
+        .student-card .status { font-size: 10px; margin-top: 5px; }
+        .student-card .rep-count { font-size: 14px; color: #00ff00; font-weight: bold; }
     </style>
 </head>
 <body>
@@ -50,17 +54,14 @@
 
         <div id="status" class="waiting" style="margin-top: 15px;">Статус: Ожидание ввода ID...</div>
         
-        <div id="hints-container">
-            <h3>⚠️ Внимание:</h3>
-            <ul id="hints-list"></ul>
-        </div>
-
         <div class="metrics">
             <div>Задержка: <span id="latencyDisplay" class="metric-value">0</span> мс</div>
-            <div class="rep-counter">Повторений: <span id="repCountDisplay">0</span></div>
             <button onclick="saveResult()" style="background: #007bff; margin-top: 10px;">Сохранить результат</button>
         </div>
     </div>
+
+    <!-- Сетка учеников -->
+    <div id="students-grid"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
@@ -68,7 +69,7 @@
         // --- 3D СЦЕНА ---
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.z = 8; 
+        camera.position.z = 25; // Отодвинули, чтобы видеть всех
         
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -80,33 +81,115 @@
         dirLight.position.set(10, 10, 10);
         scene.add(dirLight);
 
-        const jointMaterial = new THREE.MeshStandardMaterial({ color: 0xff00ff, emissive: 0x550055, roughness: 0.2 }); 
-        const boneMaterial = new THREE.LineBasicMaterial({ color: 0xff00aa, lineWidth: 3 });
+        // Хранилище скелетов
+        const studentSkeletons = {}; 
+        const studentNames = {}; // Имена учеников
 
-        const joints = {};
-        const bones = [];
+        // Палитра цветов для разных учеников
+        const colors = [0xff00ff, 0x00ffff, 0xffaa00, 0x00ff00, 0xffff00, 0xff5555, 0x00ffaa, 0xaa00ff, 0xff8800];
+        let colorIndex = 0;
 
-        for (let i = 0; i < 33; i++) {
-            const geometry = new THREE.SphereGeometry(0.1, 16, 16);
-            const sphere = new THREE.Mesh(geometry, jointMaterial);
-            sphere.visible = false;
-            scene.add(sphere);
-            joints[i] = sphere;
+        // Создание скелета для ученика
+        function createSkeleton(studentId) {
+            const joints = {};
+            const bones = [];
+            const color = colors[colorIndex % colors.length];
+            colorIndex++;
+            
+            const jointMaterial = new THREE.MeshStandardMaterial({ color: color, emissive: color, roughness: 0.2 });
+            const boneMaterial = new THREE.LineBasicMaterial({ color: color, lineWidth: 3 });
+
+            for (let i = 0; i < 33; i++) {
+                const geometry = new THREE.SphereGeometry(0.1, 16, 16);
+                const sphere = new THREE.Mesh(geometry, jointMaterial);
+                sphere.visible = false;
+                scene.add(sphere);
+                joints[i] = sphere;
+            }
+
+            const connections = [
+                [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
+                [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
+                [27, 31], [28, 32], [11, 0], [12, 0]
+            ];
+            
+            connections.forEach(pair => {
+                const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
+                const line = new THREE.Line(geometry, boneMaterial);
+                line.visible = false;
+                scene.add(line);
+                bones.push({ line: line, pair: pair });
+            });
+
+            studentSkeletons[studentId] = { joints, bones, color };
+            
+            // Добавляем карточку ученика в сетку
+            const grid = document.getElementById('students-grid');
+            const card = document.createElement('div');
+            card.className = 'student-card';
+            card.id = `card-${studentId}`;
+            card.innerHTML = `
+                <div class="name">${studentId}</div>
+                <div class="status" style="color: #00ff00;">В сети</div>
+                <div class="rep-count">0</div>
+            `;
+            grid.appendChild(card);
         }
 
-        const connections = [
-            [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], 
-            [23, 25], [24, 26], [25, 27], [26, 28], [27, 29], [28, 30], [29, 31], [30, 32],
-            [27, 31], [28, 32], [11, 0], [12, 0]
-        ];
-        
-        connections.forEach(pair => {
-            const geometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,0)]);
-            const line = new THREE.Line(geometry, boneMaterial);
-            line.visible = false;
-            scene.add(line);
-            bones.push({ line: line, pair: pair });
-        });
+        // Обновление скелета
+        function update3DModel(studentId, landmarks, hints, repCount) {
+            if (!studentSkeletons[studentId]) {
+                createSkeleton(studentId);
+            }
+
+            const skeleton = studentSkeletons[studentId];
+            
+            // Обновляем позиции
+            for (let i = 0; i < 33; i++) {
+                if (landmarks[i]) {
+                    const lm = landmarks[i];
+                    skeleton.joints[i].visible = true;
+                    const x = (lm.x - 0.5) * 5;
+                    const y = -(lm.y - 0.5) * 5; 
+                    const z = lm.z * 5;
+                    skeleton.joints[i].position.set(x, y, z);
+                } else {
+                    skeleton.joints[i].visible = false;
+                }
+            }
+
+            // Обновляем линии
+            skeleton.bones.forEach(bone => {
+                const p1 = skeleton.joints[bone.pair[0]].position;
+                const p2 = skeleton.joints[bone.pair[1]].position;
+                if (skeleton.joints[bone.pair[0]].visible && skeleton.joints[bone.pair[1]].visible) {
+                    bone.line.visible = true;
+                    const points = [p1, p2];
+                    bone.line.geometry.setFromPoints(points);
+                } else {
+                    bone.line.visible = false;
+                }
+            });
+
+            // Обновляем карточку
+            const card = document.getElementById(`card-${studentId}`);
+            if (card) {
+                const statusEl = card.querySelector('.status');
+                const repEl = card.querySelector('.rep-count');
+                
+                if (hints && hints.length > 0) {
+                    statusEl.textContent = hints[0];
+                    statusEl.style.color = '#ffaa00'; // Желтый для ошибок
+                } else {
+                    statusEl.textContent = 'Всё ок';
+                    statusEl.style.color = '#00ff00';
+                }
+                
+                if (repCount !== undefined) {
+                    repEl.textContent = repCount;
+                }
+            }
+        }
 
         function animate() {
             requestAnimationFrame(animate);
@@ -125,6 +208,7 @@
         let isConnected = false;
         let ws = null;
         let lastMessageTime = Date.now();
+        let studentCount = 0;
 
         const urlParams = new URLSearchParams(window.location.search);
         const roomFromUrl = urlParams.get('room');
@@ -133,7 +217,7 @@
             currentRoom = roomFromUrl;
             isConnected = true;
             document.getElementById('input-container').style.display = 'none';
-            document.getElementById('status').innerText = "Ожидание ученика " + currentRoom + "...";
+            document.getElementById('status').innerText = "Ожидание учеников...";
             connectWebSocket();
         }
 
@@ -142,8 +226,7 @@
             if (inputVal) {
                 currentRoom = inputVal;
                 isConnected = true;
-                document.getElementById('status').innerText = "Ожидание ученика " + currentRoom + "...";
-                document.getElementById('status').className = "waiting";
+                document.getElementById('status').innerText = "Ожидание учеников...";
                 connectWebSocket();
             } else {
                 alert("Введите ID комнаты!");
@@ -153,89 +236,54 @@
         function connectWebSocket() {
             ws = new WebSocket(`wss://${window.location.host}/ws/${currentRoom}?role=instructor`);
             
+            ws.onopen = () => {
+                lastMessageTime = Date.now();
+                document.getElementById('status').innerText = "Статус: Подключено, ждем учеников...";
+            };
+
             ws.onmessage = (event) => {
                 lastMessageTime = Date.now();
                 const data = JSON.parse(event.data);
                 
-                if (data.landmarks) {
-                    document.getElementById('status').innerText = "Статус: Ученик в сети!";
-                    document.getElementById('status').className = "status";
-                    update3DModel(data.landmarks);
-
-                    // Честная задержка
-                    if (data.timestamp) {
-                        const latency = Date.now() - data.timestamp;
-                        document.getElementById('latencyDisplay').innerText = latency;
-                    }
-
-                    document.getElementById('repCountDisplay').innerText = data.rep_count || 0;
-
-                    const hintsContainer = document.getElementById('hints-container');
-                    const hintsList = document.getElementById('hints-list');
+                if (data.students) {
+                    // Обновляем всех учеников
+                    studentCount = data.students.length;
+                    document.getElementById('status').innerText = `Статус: Учеников в сети: ${studentCount}`;
                     
-                    if (data.hints && data.hints.length > 0) {
-                        hintsContainer.style.display = 'block';
-                        hintsList.innerHTML = '';
-                        data.hints.forEach(hint => {
-                            const li = document.createElement('li');
-                            li.textContent = hint; // Безопасный вывод
-                            hintsList.appendChild(li);
-                        });
-                    } else {
-                        hintsContainer.style.display = 'none';
-                    }
+                    data.students.forEach(student => {
+                        if (student.landmarks) {
+                            update3DModel(student.student_id, student.landmarks, student.hints, student.rep_count);
+                        }
+                    });
                 }
+            };
+
+            ws.onclose = () => {
+                document.getElementById('status').innerText = "Статус: Связь потеряна";
+                document.getElementById('status').className = "lost";
             };
         }
 
+        // Проверка на потерю связи
         setInterval(() => {
-            if (isConnected && Date.now() - lastMessageTime > 3000) {
-                document.getElementById('status').innerText = "Статус: Связь потеряна 😢";
+            if (isConnected && Date.now() - lastMessageTime > 5000) {
+                document.getElementById('status').innerText = "Статус: Связь потеряна";
                 document.getElementById('status').className = "lost";
             }
         }, 1000);
 
         async function saveResult() {
-            const repCount = parseInt(document.getElementById('repCountDisplay').innerText);
-            if (repCount === 0) {
-                alert("Нет повторений для сохранения");
+            if (studentCount === 0) {
+                alert("Нет учеников для сохранения");
                 return;
             }
             try {
-                const response = await fetch(`/save_result?rep_count=${repCount}`, { method: 'POST' });
+                const response = await fetch(`/save_result?rep_count=${studentCount}`, { method: 'POST' });
                 const data = await response.json();
                 alert(data.message);
             } catch (e) {
                 alert("Ошибка сохранения");
             }
-        }
-
-        function update3DModel(landmarks) {
-            for (let i = 0; i < 33; i++) {
-                if (landmarks[i]) {
-                    const lm = landmarks[i];
-                    joints[i].visible = true;
-                    const x = (lm.x - 0.5) * 3;
-                    const y = -(lm.y - 0.5) * 3; 
-                    const z = lm.z * 3;
-                    joints[i].position.set(x, y, z);
-                } else {
-                    joints[i].visible = false;
-                }
-            }
-
-            bones.forEach(bone => {
-                const p1 = joints[bone.pair[0]].position;
-                const p2 = joints[bone.pair[1]].position;
-                
-                if (joints[bone.pair[0]].visible && joints[bone.pair[1]].visible) {
-                    bone.line.visible = true;
-                    const points = [p1, p2];
-                    bone.line.geometry.setFromPoints(points);
-                } else {
-                    bone.line.visible = false;
-                }
-            });
         }
     </script>
 </body>

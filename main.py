@@ -284,11 +284,127 @@ def join_room(request: Request, room_id: str, t: str = ""):
         request=request, name="student_join.html", context={"room_id": room_id, "token": t}
     )
 
-# --- WEBSOCKET ---
+# --- WEBSOCKET (ГРУППА) ---
 hub = RoomHub()
 hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
 
+# Хранилище для нескольких учеников в комнате
+room_students = {} # { "room_id": { "student_id": { "landmarks": ..., "hints": ... } } }
+
+@app.websocket("/ws/{room_id}")
+async def websocket_endpoint(websocket: WebSocket, room_id: str):
+    role = websocket.query_params.get("role", "")
+    token = websocket.query_params.get("t", "")
+    student_id = websocket.query_params.get("student_id", "default") # Имя или ID ученика
+    
+    if role not in ("instructor", "student") or not origin_ok(
+        websocket.headers.get("origin"), websocket.headers.get("host"), ALLOWED_ORIGINS):
+        await websocket.close(code=1008)
+        return
+    
+    room = get_active_room(room_id)
+    if not room:
+        await websocket.close(code=1008)
+        return
+
+    if role == "instructor":
+        allowed = read_session(websocket.cookies.get(SESSION_COOKIE)) == room["instructor_id"]
+    else:
+        allowed = same_token(token, room["student_token"])
+        
+    if not allowed:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    await hub.join(room_id, role, websocket)
+    budget = MsgBudget()
+
+    # Если это ученик, добавляем его в список комнаты
+    if role == "student":
+        if room_id not in room_students:
+            room_students[room_id] = {}
+        room_students[room_id][student_id] = {"landmarks": None, "hints": []}
+        await hub.to_instructor(room_id, json.dumps({"event": "student_joined", "student_id": student_id}))
+
+    try:
+        while True:
+            data = await websocket.receive_text()
+            
+            if role != "student":
+                continue
+
+            if len(data) > MAX_BYTES:
+                await websocket.close(code=1009)
+                break
+
+            if not budget.allow():
+                continue
+
+            try:
+                payload = json.loads(data)
+                frame = clean_frame(payload)
+            except (json.JSONDecodeError, ValueError):
+                continue
+
+            if frame is None:
+                continue
+
+            # Считаем подсказки и повторения для конкретного ученика
+            frame["hints"] = hints.update(room_id, hint_for(frame["landmarks"]))
+            
+            if room_id not in reps_state:
+                reps_state[room_id] = {}
+            if student_id not in reps_state[room_id]:
+                reps_state[room_id][student_id] = {}
+            
+            exercise = "pushup" if "руки" in str(frame["hints"]) else "squat"
+            reps = count_exercise(frame["landmarks"], exercise, reps_state[room_id][student_id])
+            
+            if reps > 0:
+                if room_id not in total_reps:
+                    total_reps[room_id] = {}
+                if student_id not in total_reps[room_id]:
+                    total_reps[room_id][student_id] = 0
+                total_reps[room_id][student_id] += reps
+            
+            frame["rep_count"] = total_reps.get(room_id, {}).get(student_id, 0)
+            frame["student_id"] = student_id
+            
+            # Обновляем данные ученика в комнате
+            room_students[room_id][student_id] = {
+                "landmarks": frame["landmarks"],
+                "hints": frame["hints"],
+                "rep_count": frame["rep_count"]
+            }
+            
+            # Отправляем ВСЕХ учеников инструктору (сетка)
+            all_students = []
+            for s_id, s_data in room_students.get(room_id, {}).items():
+                all_students.append({
+                    "student_id": s_id,
+                    "landmarks": s_data["landmarks"],
+                    "hints": s_data["hints"],
+                    "rep_count": s_data["rep_count"]
+                })
+            
+            await hub.to_instructor(room_id, json.dumps({"students": all_students}))
+            
+            # Отправляем подсказку ученику
+            try:
+                await websocket.send_text(json.dumps(frame))
+            except:
+                pass
+            
+    except WebSocketDisconnect:
+        pass
+    finally:
+        if hub.leave(room_id, role, websocket) and role == "student":
+            hints.clear(room_id)
+            if room_id in room_students and student_id in room_students[room_id]:
+                del room_students[room_id][student_id]
+            await hub.to_instructor(room_id, json.dumps({"event": "student_left", "student_id": student_id}))
 # Состояние для подсчета повторений
 reps_state = {}
 total_reps = {}
