@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 
 from ws_guard import (
     MAX_BYTES, clean_frame, hint_for, HintTracker, MsgBudget, RoomHub,
-    same_token, origin_ok
+    same_token, origin_ok, count_exercise
 )
 from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
@@ -289,6 +289,10 @@ hub = RoomHub()
 hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
 
+# Состояние для подсчета повторений
+reps_state = {}
+total_reps = {}
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     role = websocket.query_params.get("role", "")
@@ -345,6 +349,22 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
             frame["hints"] = hints.update(room_id, hint_for(frame["landmarks"]))
             
+            # Считаем повторения
+            if room_id not in reps_state:
+                reps_state[room_id] = {}
+            
+            # Определяем упражнение по подсказкам (если руки ниже плеч — значит, pushup)
+            exercise = "pushup" if "руки" in str(frame["hints"]) else "squat"
+            reps = count_exercise(frame["landmarks"], exercise, reps_state[room_id])
+            
+            if reps > 0:
+                if room_id not in total_reps:
+                    total_reps[room_id] = 0
+                total_reps[room_id] += reps
+                frame["rep_count"] = total_reps[room_id]
+            else:
+                frame["rep_count"] = total_reps.get(room_id, 0)
+            
             # Отправляем Инструктору
             await hub.to_instructor(room_id, json.dumps(frame))
             
@@ -359,4 +379,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     finally:
         if hub.leave(room_id, role, websocket) and role == "student":
             hints.clear(room_id)
+            if room_id in reps_state:
+                del reps_state[room_id]
             await hub.to_instructor(room_id, json.dumps({"event": "student_left"}))
