@@ -9,39 +9,38 @@ import hashlib
 import requests
 from bs4 import BeautifulSoup
 from datetime import datetime
-import random
-import string
 import os
 import json
 import re
 import ipaddress
 import socket
 import time
+import secrets
 from urllib.parse import urlparse
 
+from ws_guard import (
+    MAX_BYTES, clean_frame, hint_for, HintTracker, MsgBudget, RoomHub,
+    same_token, origin_ok
+)
 from security import (
     SESSION_COOKIE, SESSION_TTL, login_limiter, hash_password, verify_password,
     needs_rehash, make_session, read_session
 )
 
 app = FastAPI(title="Avatar Mode Startup")
-
 templates = Jinja2Templates(directory="templates")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# --- БАЗА ДАННЫХ POSTGRESQL ---
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 def get_db_connection():
     if not DATABASE_URL:
         raise Exception("DATABASE_URL не задан")
     url = DATABASE_URL.replace("postgres://", "postgresql://", 1) if DATABASE_URL.startswith("postgres://") else DATABASE_URL
-    conn = psycopg2.connect(url)
-    return conn
+    return psycopg2.connect(url)
 
 def init_db():
     if not DATABASE_URL:
-        print("DATABASE_URL не задан")
         return
     conn = get_db_connection()
     cursor = conn.cursor()
@@ -74,9 +73,12 @@ def init_db():
     CREATE TABLE IF NOT EXISTS rooms (
         id TEXT PRIMARY KEY,
         instructor_id INTEGER NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        student_token TEXT
     )
     """)
+    # Добавляем колонку, если её нет (для старых баз)
+    cursor.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS student_token TEXT")
     conn.commit()
     conn.close()
 
@@ -85,7 +87,6 @@ try:
 except Exception as e:
     print(f"Ошибка БД: {e}")
 
-# --- ВСПОМОГАТЕЛЬНЫЕ ---
 def current_user(request: Request):
     return read_session(request.cookies.get(SESSION_COOKIE))
 
@@ -184,62 +185,7 @@ def dashboard_page(request: Request):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
-# --- ПАРСЕР ---
-def is_public_http_url(url: str) -> bool:
-    try:
-        parts = urlparse(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
-            return False
-        port = parts.port or (443 if parts.scheme == "https" else 80)
-        for info in socket.getaddrinfo(parts.hostname, port):
-            ip = ipaddress.ip_address(info[4][0])
-            if (ip.is_private or ip.is_loopback or ip.is_link_local or 
-                ip.is_reserved or ip.is_multicast or ip.is_unspecified):
-                return False
-            return True
-    except Exception:
-        return False
-    return False
-
-@app.get("/parser", response_class=HTMLResponse)
-def parser_page(request: Request):
-    if not current_user(request):
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse(request=request, name="parser.html")
-
-class ParseRequest(BaseModel):
-    url: str
-
-@app.post("/parse")
-def parse_url(req: ParseRequest, request: Request):
-    if not current_user(request):
-        return JSONResponse({"error": "Не авторизован"}, status_code=401)
-    if not is_public_http_url(req.url):
-        return JSONResponse({"error": "Недопустимый адрес"}, status_code=400)
-    try:
-        headers = {'User-Agent': 'Mozilla/5.0'}
-        response = requests.get(req.url, headers=headers, timeout=10, allow_redirects=False)
-        response.encoding = 'utf-8'
-        soup = BeautifulSoup(response.text, "html.parser")
-        
-        price_element = soup.find("p", class_="price_color")
-        title_element = soup.find("h1")
-        title = title_element.get_text(strip=True) if title_element else "Книга"
-        
-        if price_element:
-            clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
-            return {"title": title, "price": clean_price, "advice": "Отличная книга!"}
-        return JSONResponse({"error": "Не удалось найти цену"}, status_code=400)
-    except Exception:
-        return JSONResponse({"error": "Не удалось загрузить страницу"}, status_code=500)
-
-@app.get("/my-items", response_class=HTMLResponse)
-def my_items_page(request: Request):
-    if not current_user(request):
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse(request=request, name="my_items.html", context={"items": []})
-
-# --- КОМНАТЫ ---
+# --- КОМНАТЫ (С СЕКРЕТОМ) ---
 @app.post("/create_room")
 def create_room(request: Request):
     user_id = current_user(request)
@@ -248,154 +194,107 @@ def create_room(request: Request):
     
     conn = get_db_connection()
     cursor = conn.cursor()
-    
-    # УДАЛЯЕМ СТАРЫЕ КОМНАТЫ (СТАРШЕ 12 ЧАСОВ)
     cursor.execute("DELETE FROM rooms WHERE created_at < NOW() - INTERVAL '12 hours'")
     conn.commit()
     
-    room_id = "room_" + "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
-    cursor.execute("INSERT INTO rooms (id, instructor_id) VALUES (%s, %s)", (room_id, user_id))
+    room_id = "room_" + secrets.token_urlsafe(9)
+    student_token = secrets.token_urlsafe(16)
+    
+    cursor.execute(
+        "INSERT INTO rooms (id, instructor_id, student_token) VALUES (%s, %s, %s)",
+        (room_id, user_id, student_token)
+    )
     conn.commit()
     conn.close()
     
-    return {"room_id": room_id, "link": f"/join/{room_id}"}
+    return {"room_id": room_id, "link": f"/join/{room_id}?t={student_token}"}
+
+def get_active_room(room_id: str):
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor(cursor_factory=RealDictCursor)
+        cursor.execute(
+            "SELECT id, instructor_id, student_token FROM rooms WHERE id = %s AND created_at > NOW() - INTERVAL '12 hours'",
+            (room_id,)
+        )
+        return cursor.fetchone()
+    finally:
+        conn.close()
 
 @app.get("/join/{room_id}", response_class=HTMLResponse)
-def join_room(request: Request, room_id: str):
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM rooms WHERE id = %s", (room_id,))
-    room = cursor.fetchone()
-    conn.close()
+def join_room(request: Request, room_id: str, t: str = ""):
+    room = get_active_room(room_id)
+    if not room or not same_token(t, room["student_token"]):
+        return HTMLResponse(content="<h1>Ссылка недействительна или занятие закончилось.</h1>", status_code=404)
+    return templates.TemplateResponse(
+        request=request, name="student_join.html", context={"room_id": room_id, "token": t}
+    )
 
-    if not room:
-        return HTMLResponse(content="<h1>Комната не найдена.</h1>", status_code=404)
-        
-    return templates.TemplateResponse(request=request, name="student_join.html", context={"room_id": room_id})
-
-# --- WEBSOCKET С ГИСТЕРЕЗИСОМ ---
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: dict[str, list[WebSocket]] = {}
-
-    async def connect(self, websocket: WebSocket, room_id: str):
-        await websocket.accept()
-        if room_id not in self.active_connections:
-            self.active_connections[room_id] = []
-        self.active_connections[room_id].append(websocket)
-
-    def disconnect(self, websocket: WebSocket, room_id: str):
-        if room_id in self.active_connections:
-            if websocket in self.active_connections[room_id]:
-                self.active_connections[room_id].remove(websocket)
-            if not self.active_connections[room_id]:
-                del self.active_connections[room_id]
-
-    async def broadcast(self, message: str, room_id: str, sender: WebSocket):
-        if room_id in self.active_connections:
-            for connection in self.active_connections[room_id]:
-                if connection != sender:
-                    try:
-                        await connection.send_text(message)
-                    except:
-                        pass
-
-manager = ConnectionManager()
-
-# --- ГИСТЕРЕЗИС ПОДСКАЗОК ---
-hint_timers = {} 
+# --- WEBSOCKET С ПРОВЕРКОЙ ПРАВ ---
+hub = RoomHub()
+hints = HintTracker(delay=1.5)
+ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
 
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM rooms WHERE id = %s", (room_id,))
-    room = cursor.fetchone()
-    conn.close()
-
+    role = websocket.query_params.get("role", "")
+    token = websocket.query_params.get("t", "")
+    
+    if role not in ("instructor", "student") or not origin_ok(
+        websocket.headers.get("origin"), websocket.headers.get("host"), ALLOWED_ORIGINS):
+        await websocket.close(code=1008)
+        return
+    
+    room = get_active_room(room_id)
     if not room:
         await websocket.close(code=1008)
         return
 
-    await manager.connect(websocket, room_id)
+    if role == "instructor":
+        allowed = read_session(websocket.cookies.get(SESSION_COOKIE)) == room["instructor_id"]
+    else:
+        allowed = same_token(token, room["student_token"])
+        
+    if not allowed:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    await hub.join(room_id, role, websocket)
+    budget = MsgBudget()
+
+    if role == "student":
+        await hub.to_instructor(room_id, json.dumps({"event": "student_joined"}))
+
     try:
         while True:
             data = await websocket.receive_text()
             
-            if len(data) > 4096:
+            if role != "student":
+                continue  # Инструктор только смотрит
+
+            if len(data) > MAX_BYTES:
+                await websocket.close(code=1009)
+                break
+
+            if not budget.allow():
                 continue
 
             try:
                 payload = json.loads(data)
-            except json.JSONDecodeError:
+                frame = clean_frame(payload)
+            except (json.JSONDecodeError, ValueError):
                 continue
 
-            if "landmarks" in payload:
-                landmarks = payload["landmarks"]
-                hints = []
-                now = time.time()
-                
-                if not isinstance(landmarks, list) or len(landmarks) != 33:
-                    continue
-
-                try:
-                    r_sho, r_wri = landmarks[12], landmarks[16]
-                    l_sho, l_wri = landmarks[11], landmarks[15]
-                    
-                    current_hint = ""
-                    if r_wri["y"] >= r_sho["y"] and l_wri["y"] >= l_sho["y"]:
-                        current_hint = "Ученик: руки ниже плеч"
-                    
-                    # ЛОГИКА ГИСТЕРЕЗИСА (1.5 секунды)
-                    if current_hint:
-                        if room_id not in hint_timers or hint_timers[room_id]["hint"] != current_hint:
-                            hint_timers[room_id] = {"hint": current_hint, "start_time": now}
-                        elif now - hint_timers[room_id]["start_time"] > 1.5:
-                            hints.append(current_hint)
-                    else:
-                        if room_id in hint_timers:
-                            del hint_timers[room_id]
-                            
-                except (KeyError, TypeError, IndexError):
-                    continue
-
-                payload["hints"] = hints
-                data_to_send = json.dumps(payload)
-            else:
+            if frame is None:
                 continue
 
-            await manager.broadcast(data_to_send, room_id, websocket)
+            frame["hints"] = hints.update(room_id, hint_for(frame["landmarks"]))
+            await hub.to_instructor(room_id, json.dumps(frame))
             
     except WebSocketDisconnect:
-        manager.disconnect(websocket, room_id)
-
-# --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ---
-@app.post("/save_result")
-def save_result(request: Request, rep_count: int = 0):
-    user_id = current_user(request)
-    if not user_id:
-        return JSONResponse({"error": "Не авторизован"}, status_code=401)
-    
-    if rep_count <= 0:
-        return {"message": "Нет повторений для сохранения"}
-
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    cursor.execute("INSERT INTO exercise_results (user_id, date, rep_count) VALUES (%s, %s, %s)", (user_id, now, rep_count))
-    conn.commit()
-    conn.close()
-    return {"message": f"Сохранено {rep_count} повторений!"}
-
-@app.get("/history", response_class=HTMLResponse)
-def history_page(request: Request):
-    user_id = current_user(request)
-    if not user_id:
-        return RedirectResponse(url="/login")
-    
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM exercise_results WHERE user_id = %s ORDER BY date DESC", (user_id,))
-    results = cursor.fetchall()
-    conn.close()
-    return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
+        pass
+    finally:
+        if hub.leave(room_id, role, websocket) and role == "student":
+            hints.clear(room_id)
+            await hub.to_instructor(room_id, json.dumps({"event": "student_left"}))
