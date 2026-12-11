@@ -177,6 +177,18 @@
                 };
 
                 ws.onmessage = (event) => {
+                                    if (data.event === "student_joined") {
+                    // Воспроизводим звук
+                    const audio = new Audio('https://www.soundjay.com/buttons/sounds/button-09a.mp3');
+                    audio.play().catch(e => console.log("Звук не воспроизвелся:", e));
+                    
+                    // Показываем всплывающее уведомление
+                    const notification = document.createElement('div');
+                    notification.innerText = `Ученик ${data.student_id} подключился!`;
+                    notification.style.cssText = 'position: fixed; top: 20px; right: 20px; background: #28a745; color: white; padding: 15px; border-radius: 8px; z-index: 100; font-weight: bold; box-shadow: 0 4px 10px rgba(0,0,0,0.5);';
+                    document.body.appendChild(notification);
+                    setTimeout(() => notification.remove(), 5000);
+                }
                     try {
                         const data = JSON.parse(event.data);
                         const hintDiv = document.getElementById('student-hint');
