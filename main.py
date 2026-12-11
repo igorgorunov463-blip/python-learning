@@ -41,9 +41,11 @@ def get_db_connection():
 
 def init_db():
     if not DATABASE_URL:
+        print("DATABASE_URL не задан")
         return
     conn = get_db_connection()
     cursor = conn.cursor()
+    # Таблица пользователей
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -53,6 +55,7 @@ def init_db():
         password_hash TEXT
     )
     """)
+    # Таблица товаров (для парсера)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS tracked_items (
         id SERIAL PRIMARY KEY,
@@ -61,6 +64,7 @@ def init_db():
         title TEXT
     )
     """)
+    # Таблица результатов занятий (для истории инструктора)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS exercise_results (
         id SERIAL PRIMARY KEY,
@@ -70,6 +74,7 @@ def init_db():
         rep_count INTEGER NOT NULL
     )
     """)
+    # Таблица комнат
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS rooms (
         id TEXT PRIMARY KEY,
@@ -79,6 +84,16 @@ def init_db():
     )
     """)
     cursor.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS student_token TEXT")
+    # НОВАЯ ТАБЛИЦА ДЛЯ ПРОГРЕССА УЧЕНИКА
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS student_progress (
+        id SERIAL PRIMARY KEY,
+        student_name TEXT NOT NULL,
+        date TEXT NOT NULL,
+        exercise_type TEXT NOT NULL,
+        rep_count INTEGER NOT NULL
+    )
+    """)
     conn.commit()
     conn.close()
 
@@ -346,7 +361,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             try:
                 payload = json.loads(data)
                 
-                # --- ОБРАБОТКА АУДИО-СИГНАЛОВ ---
                 if "type" in payload and payload["type"] in ("offer", "answer", "ice"):
                     if role == "student":
                         await hub.to_instructor(room_id, json.dumps(payload))
@@ -359,7 +373,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                                     except:
                                         pass
                     continue
-                # --- КОНЕЦ ОБРАБОТКИ АУДИО ---
 
                 frame = clean_frame(payload)
             except (json.JSONDecodeError, ValueError):
@@ -384,6 +397,19 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 if student_id not in total_reps[room_id]:
                     total_reps[room_id][student_id] = 0
                 total_reps[room_id][student_id] += reps
+                
+                try:
+                    conn = get_db_connection()
+                    cursor = conn.cursor()
+                    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    cursor.execute(
+                        "INSERT INTO student_progress (student_name, date, exercise_type, rep_count) VALUES (%s, %s, %s, %s)",
+                        (student_id, now, exercise, reps)
+                    )
+                    conn.commit()
+                    conn.close()
+                except Exception as e:
+                    print(f"Ошибка сохранения прогресса: {e}")
             
             frame["rep_count"] = total_reps.get(room_id, {}).get(student_id, 0)
             frame["student_id"] = student_id
@@ -451,3 +477,34 @@ def history_page(request: Request):
     results = cursor.fetchall()
     conn.close()
     return templates.TemplateResponse(request=request, name="history.html", context={"results": results})
+
+# --- ПРОГРЕСС УЧЕНИКА ---
+@app.get("/progress", response_class=HTMLResponse)
+def progress_page(request: Request, student_name: str = ""):
+    if not student_name:
+        return HTMLResponse(content="<h1>Укажите имя ученика в ссылке (?student_name=...)</h1>", status_code=400)
+    
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    
+    cursor.execute("SELECT SUM(rep_count) as total FROM student_progress WHERE student_name = %s", (student_name,))
+    total_reps = cursor.fetchone()["total"] or 0
+    
+    cursor.execute("SELECT COUNT(DISTINCT date) as total FROM student_progress WHERE student_name = %s", (student_name,))
+    total_workouts = cursor.fetchone()["total"] or 0
+    
+    cursor.execute("SELECT exercise_type, SUM(rep_count) as total FROM student_progress WHERE student_name = %s GROUP BY exercise_type ORDER BY total DESC LIMIT 1", (student_name,))
+    best = cursor.fetchone()
+    best_exercise = best["exercise_type"] if best else "Нет данных"
+    
+    cursor.execute("SELECT * FROM student_progress WHERE student_name = %s ORDER BY date DESC LIMIT 10", (student_name,))
+    history = cursor.fetchall()
+    
+    conn.close()
+    
+    return templates.TemplateResponse(request=request, name="student_progress.html", context={
+        "total_reps": total_reps,
+        "total_workouts": total_workouts,
+        "best_exercise": best_exercise,
+        "history": history
+    })
