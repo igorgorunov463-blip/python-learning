@@ -41,11 +41,9 @@ def get_db_connection():
 
 def init_db():
     if not DATABASE_URL:
-        print("DATABASE_URL не задан")
         return
     conn = get_db_connection()
     cursor = conn.cursor()
-    # Таблица пользователей
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -55,7 +53,6 @@ def init_db():
         password_hash TEXT
     )
     """)
-    # Таблица товаров (для парсера)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS tracked_items (
         id SERIAL PRIMARY KEY,
@@ -64,17 +61,17 @@ def init_db():
         title TEXT
     )
     """)
-    # Таблица результатов занятий (для истории инструктора)
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS exercise_results (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL,
         student_name TEXT NOT NULL,
+        exercise_type TEXT,
         date TEXT NOT NULL,
         rep_count INTEGER NOT NULL
     )
     """)
-    # Таблица комнат
+    cursor.execute("ALTER TABLE exercise_results ADD COLUMN IF NOT EXISTS exercise_type TEXT")
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS rooms (
         id TEXT PRIMARY KEY,
@@ -84,7 +81,6 @@ def init_db():
     )
     """)
     cursor.execute("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS student_token TEXT")
-    # НОВАЯ ТАБЛИЦА ДЛЯ ПРОГРЕССА УЧЕНИКА
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS student_progress (
         id SERIAL PRIMARY KEY,
@@ -109,6 +105,45 @@ def current_user(request: Request):
 @app.get("/", response_class=HTMLResponse)
 def read_root(request: Request):
     return templates.TemplateResponse(request=request, name="landing.html")
+
+# --- ДЕМО ---
+@app.get("/demo", response_class=HTMLResponse)
+def demo_login(request: Request):
+    conn = get_db_connection()
+    cursor = conn.cursor(cursor_factory=RealDictCursor)
+    cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
+    user = cursor.fetchone()
+    
+    if not user:
+        cursor.execute(
+            "INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)",
+            ("Демо Инструктор", "demo@example.com", hash_password("demo123"))
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
+        user = cursor.fetchone()
+    
+    # Создаем демо-комнату
+    cursor.execute("SELECT * FROM rooms WHERE instructor_id = %s AND created_at > NOW() - INTERVAL '1 hour'", (user["id"],))
+    room = cursor.fetchone()
+    
+    if not room:
+        room_id = "room_demo"
+        student_token = "demo_token"
+        cursor.execute(
+            "INSERT INTO rooms (id, instructor_id, student_token) VALUES (%s, %s, %s)",
+            (room_id, user["id"], student_token)
+        )
+        conn.commit()
+    
+    conn.close()
+    
+    response = RedirectResponse(url="/dashboard")
+    response.set_cookie(
+        key=SESSION_COOKIE, value=make_session(user["id"]), max_age=SESSION_TTL,
+        httponly=True, samesite="lax", secure=True
+    )
+    return response
 
 # --- РЕГИСТРАЦИЯ ---
 @app.get("/register", response_class=HTMLResponse)
@@ -149,33 +184,6 @@ def create_user(user: UserCreate):
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse(request=request, name="login.html")
-@app.get("/demo", response_class=HTMLResponse)
-def demo_login(request: Request):
-    # Создаем или используем демо-пользователя
-    conn = get_db_connection()
-    cursor = conn.cursor(cursor_factory=RealDictCursor)
-    cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
-    user = cursor.fetchone()
-    
-    if not user:
-        # Создаем демо-пользователя
-        cursor.execute(
-            "INSERT INTO users (name, email, role, password_hash) VALUES (%s, %s, 'user', %s)",
-            ("Демо Инструктор", "demo@example.com", hash_password("demo123"))
-        )
-        conn.commit()
-        cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
-        user = cursor.fetchone()
-    
-    conn.close()
-    
-    # Логиним его
-    response = RedirectResponse(url="/dashboard")
-    response.set_cookie(
-        key=SESSION_COOKIE, value=make_session(user["id"]), max_age=SESSION_TTL,
-        httponly=True, samesite="lax", secure=True
-    )
-    return response
 
 class UserLogin(BaseModel):
     email: str
@@ -227,61 +235,6 @@ def dashboard_page(request: Request):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request=request, name="dashboard.html")
 
-# --- ПАРСЕР ---
-def is_public_http_url(url: str) -> bool:
-    try:
-        parts = urlparse(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
-            return False
-        port = parts.port or (443 if parts.scheme == "https" else 80)
-        for info in socket.getaddrinfo(parts.hostname, port):
-            ip = ipaddress.ip_address(info[4][0])
-            if (ip.is_private or ip.is_loopback or ip.is_link_local or 
-                ip.is_reserved or ip.is_multicast or ip.is_unspecified):
-                return False
-            return True
-    except Exception:
-        return False
-    return False
-
-@app.get("/parser", response_class=HTMLResponse)
-def parser_page(request: Request):
-    if not current_user(request):
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse(request=request, name="parser.html")
-
-class ParseRequest(BaseModel):
-    url: str
-
-@app.post("/parse")
-def parse_url(req: ParseRequest, request: Request):
-    if not current_user(request):
-        return JSONResponse({"error": "Не авторизован"}, status_code=401)
-    if not is_public_http_url(req.url):
-        return JSONResponse({"error": "Недопустимый адрес"}, status_code=400)
-    try:
-        headers = {'User-Agent': 'Mozilla/5.0'}
-        response = requests.get(req.url, headers=headers, timeout=10, allow_redirects=False)
-        response.encoding = 'utf-8'
-        soup = BeautifulSoup(response.text, "html.parser")
-        
-        price_element = soup.find("p", class_="price_color")
-        title_element = soup.find("h1")
-        title = title_element.get_text(strip=True) if title_element else "Книга"
-        
-        if price_element:
-            clean_price = "".join(c for c in price_element.get_text() if c.isdigit() or c == ".")
-            return {"title": title, "price": clean_price, "advice": "Отличная книга!"}
-        return JSONResponse({"error": "Не удалось найти цену"}, status_code=400)
-    except Exception:
-        return JSONResponse({"error": "Не удалось загрузить страницу"}, status_code=500)
-
-@app.get("/my-items", response_class=HTMLResponse)
-def my_items_page(request: Request):
-    if not current_user(request):
-        return RedirectResponse(url="/login")
-    return templates.TemplateResponse(request=request, name="my_items.html", context={"items": []})
-
 # --- КОМНАТЫ ---
 @app.post("/create_room")
 def create_room(request: Request):
@@ -327,7 +280,7 @@ def join_room(request: Request, room_id: str, t: str = ""):
         request=request, name="student_join.html", context={"room_id": room_id, "token": t}
     )
 
-# --- WEBSOCKET (ГРУППА + АУДИО) ---
+# --- WEBSOCKET ---
 hub = RoomHub()
 hints = HintTracker(delay=1.5)
 ALLOWED_ORIGINS = tuple(o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip())
@@ -473,7 +426,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
 # --- СОХРАНЕНИЕ РЕЗУЛЬТАТОВ ---
 @app.post("/save_result")
-def save_result(request: Request, student_name: str = "Ученик", rep_count: int = 0):
+def save_result(request: Request, student_name: str = "Ученик", rep_count: int = 0, exercise_type: str = "squat"):
     user_id = current_user(request)
     if not user_id:
         return JSONResponse({"error": "Не авторизован"}, status_code=401)
@@ -485,8 +438,8 @@ def save_result(request: Request, student_name: str = "Ученик", rep_count:
     cursor = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     cursor.execute(
-        "INSERT INTO exercise_results (user_id, student_name, date, rep_count) VALUES (%s, %s, %s, %s)", 
-        (user_id, student_name, now, rep_count)
+        "INSERT INTO exercise_results (user_id, student_name, exercise_type, date, rep_count) VALUES (%s, %s, %s, %s, %s)", 
+        (user_id, student_name, exercise_type, now, rep_count)
     )
     conn.commit()
     conn.close()
@@ -535,6 +488,8 @@ def progress_page(request: Request, student_name: str = ""):
         "best_exercise": best_exercise,
         "history": history
     })
+
+# --- СТРАНИЦА ДЛЯ УЧЕНИКА (ИНФО) ---
 @app.get("/student_info", response_class=HTMLResponse)
 def student_info_page(request: Request):
     return templates.TemplateResponse(request=request, name="student_info.html")
