@@ -11,17 +11,6 @@
         <p class="text-zinc-300 mb-8">Создайте занятие и отправьте ссылку ученику.</p>
         
         <div class="space-y-4">
-                    <div class="bg-blue-900/30 border border-blue-800 p-4 rounded-lg mb-6 text-left">
-            <h3 class="text-blue-400 font-bold mb-2">📋 Как начать занятие:</h3>
-            <ol class="text-sm text-gray-300 list-decimal pl-5 space-y-1">
-                <li>Нажмите «Создать занятие».</li>
-                <li>Скопируйте ссылку и отправьте её ученику.</li>
-                <li>Нажмите «Начать занятие» (можно сразу, экран будет ждать ученика).</li>
-            </ol>
-        </div>
-                    <a href="/static/instructor_3d.html?room=room_demo" class="block w-full p-3 bg-zinc-700 hover:bg-zinc-600 rounded-lg font-bold transition text-white mt-2 text-center">
-                👀 Посмотреть демо-занятие
-            </a>
             <!-- Кнопка создания комнаты -->
             <button onclick="createRoom()" id="createRoomBtn" class="block w-full p-3 bg-purple-600 hover:bg-purple-500 rounded-lg font-bold transition text-white">
                 🎥 Создать новое занятие
@@ -35,17 +24,30 @@
                 
                 <hr class="border-zinc-700 my-4">
                 
-                <p class="text-sm text-zinc-400 mb-2">2. Можно открыть сразу, экран ждет ученика:</p>
-                <!-- Кнопка перехода к Инструктору (переименована) -->
+                <p class="text-sm text-zinc-400 mb-2">2. Когда ученик подключится, откройте его аватар:</p>
                 <a href="#" id="openLessonBtn" class="block w-full p-2 bg-green-600 hover:bg-green-500 rounded text-white text-center font-bold transition">
-                    🚀 Начать занятие
+                    🚀 Открыть 3D-Аватар Ученика
                 </a>
             </div>
+
+            <!-- Демо-занятие -->
+            <a href="/static/instructor_3d.html?room=room_demo" class="block w-full p-3 bg-zinc-700 hover:bg-zinc-600 rounded-lg font-bold transition text-white mt-2 text-center">
+                👀 Посмотреть демо-занятие
+            </a>
             
             <!-- Кнопка выхода -->
             <a href="/logout" class="block w-full p-3 bg-red-600 hover:bg-red-500 rounded-lg font-bold transition mt-6">
                 🚪 Выйти
             </a>
+        </div>
+
+        <!-- Блок прогресса -->
+        <div class="mt-8 pt-6 border-t border-zinc-700">
+            <h3 class="text-sm text-zinc-400 mb-2">Посмотреть прогресс ученика:</h3>
+            <div class="flex gap-2">
+                <input type="text" id="progressName" placeholder="Имя ученика" class="flex-1 p-2 bg-zinc-800 rounded border border-zinc-700 text-white text-sm">
+                <button onclick="viewProgress()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded text-white text-sm font-bold">Показать</button>
+            </div>
         </div>
     </div>
 
@@ -60,12 +62,9 @@
                 const data = await response.json();
                 
                 if (data.link) {
-                    // Показываем ссылку
                     const fullLink = window.location.origin + data.link;
                     document.getElementById('roomLinkContainer').classList.remove('hidden');
                     document.getElementById('roomLinkInput').value = fullLink;
-                    
-                    // Настраиваем кнопку Инструктора
                     document.getElementById('openLessonBtn').href = `/static/instructor_3d.html?room=${data.room_id}`;
                     
                     btn.innerText = "Занятие создано!";
@@ -88,6 +87,15 @@
             input.select();
             document.execCommand('copy');
             alert('Ссылка скопирована! Отправьте её ученику.');
+        }
+
+        function viewProgress() {
+            const name = document.getElementById('progressName').value.trim();
+            if (name) {
+                window.open(`/progress?student_name=${encodeURIComponent(name)}`, '_blank');
+            } else {
+                alert("Введите имя ученика");
+            }
         }
     </script>
 </body>
