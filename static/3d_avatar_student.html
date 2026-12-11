@@ -70,8 +70,7 @@
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Аватар</h1>
         <div id="room-info" style="color: #00ff00; font-weight: bold;">ID: ...</div>
         
-        <!-- Кнопка завершения -->
-        <button onclick="window.location.href='/'" style="background: #dc3545; margin-top: 5px;">🚪 Завершить занятие</button>
+                <button onclick="finishLesson()" style="background: #dc3545; margin-top: 5px;">🚪 Завершить занятие</button>
         
         <div id="status">Статус: Ожидание...</div>
     </div>
@@ -276,6 +275,10 @@
         }
 
         window.onload = startStudent;
-    </script>
+           function finishLesson() {
+            // Переходим на страницу прогресса с именем ученика
+            window.location.href = `/progress?student_name=${encodeURIComponent(studentId)}`;
+        }
+   </script>
 </body>
 </html>

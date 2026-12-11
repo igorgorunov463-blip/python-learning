@@ -13,21 +13,25 @@
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="border-b border-zinc-700 text-zinc-400">
+                        <th class="p-3">Ученик</th>
+                        <th class="p-3">Упражнение</th>
                         <th class="p-3">Дата и время</th>
-                        <th class="p-3">Количество повторений</th>
+                        <th class="p-3">Повторений</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% if results %}
                         {% for row in results %}
                         <tr class="border-b border-zinc-800 hover:bg-zinc-800/50 transition">
+                            <td class="p-3 font-bold text-blue-400">{{ row['student_name'] }}</td>
+                            <td class="p-3 text-zinc-300">{{ row['exercise_type'] }}</td>
                             <td class="p-3 text-zinc-300">{{ row['date'] }}</td>
                             <td class="p-3 font-bold text-green-400 text-lg">{{ row['rep_count'] }}</td>
                         </tr>
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="2" class="p-6 text-center text-zinc-500">Пока нет сохраненных результатов.</td>
+                            <td colspan="4" class="p-6 text-center text-zinc-500">Пока нет сохраненных результатов.</td>
                         </tr>
                     {% endif %}
                 </tbody>
@@ -35,8 +39,8 @@
         </div>
         
         <div class="mt-8 flex justify-between">
-            <a href="/static/server_avatar.html" class="text-blue-400 hover:text-blue-300 transition">← Назад к камере</a>
-            <a href="/dashboard" class="text-zinc-400 hover:text-white transition">В личный кабинет</a>
+            <a href="/dashboard" class="text-blue-400 hover:text-blue-300 transition">← Назад в кабинет</a>
+            <a href="/logout" class="text-red-400 hover:text-red-300 transition">Выйти</a>
         </div>
     </div>
 </body>
