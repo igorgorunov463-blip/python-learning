@@ -123,19 +123,6 @@ def demo_login(request: Request):
         cursor.execute("SELECT * FROM users WHERE email = 'demo@example.com'")
         user = cursor.fetchone()
     
-    # Создаем демо-комнату
-    cursor.execute("SELECT * FROM rooms WHERE instructor_id = %s AND created_at > NOW() - INTERVAL '1 hour'", (user["id"],))
-    room = cursor.fetchone()
-    
-    if not room:
-        room_id = "room_demo"
-        student_token = "demo_token"
-        cursor.execute(
-            "INSERT INTO rooms (id, instructor_id, student_token) VALUES (%s, %s, %s)",
-            (room_id, user["id"], student_token)
-        )
-        conn.commit()
-    
     conn.close()
     
     response = RedirectResponse(url="/dashboard")
