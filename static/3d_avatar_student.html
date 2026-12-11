@@ -31,7 +31,7 @@
 
         /* Оверлей для проверки кадра */
         #framing-hint {
-            display: flex;
+            display: none;
             flex-direction: column;
             align-items: center;
             justify-content: center;
@@ -61,16 +61,6 @@
             font-weight: bold;
             text-align: center;
         }
-        .framing-btn {
-            margin-top: 20px;
-            padding: 15px 30px;
-            font-size: 20px;
-            background: #28a745;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            cursor: pointer;
-        }
     </style>
 </head>
 <body>
@@ -79,7 +69,10 @@
     <div class="ui-panel">
         <h1 style="margin: 0 0 10px 0; font-size: 20px;">3D Аватар</h1>
         <div id="room-info" style="color: #00ff00; font-weight: bold;">ID: ...</div>
-        <button onclick="startStudent()" id="startBtn">▶️ Включить камеру</button>
+        
+        <!-- Кнопка завершения -->
+        <button onclick="window.location.href='/'" style="background: #dc3545; margin-top: 5px;">🚪 Завершить занятие</button>
+        
         <div id="status">Статус: Ожидание...</div>
     </div>
 
@@ -92,7 +85,6 @@
             <div class="framing-text">Поставьте телефон так, чтобы были видны голова и ноги</div>
             <div class="framing-text">⬆️ Встаньте в этот контур ⬆️</div>
         </div>
-        <button class="framing-btn" onclick="document.getElementById('framing-hint').style.display='none'">Я готов(а)</button>
     </div>
 
     <video id="video" autoplay playsinline></video>
@@ -164,20 +156,17 @@
         const roomToken = urlParams.get('t') || '';
         const studentId = urlParams.get('student_id') || "Ученик_" + Math.floor(Math.random() * 100);
         
-        document.getElementById('room-info').innerText = "Комната: " + roomId + " | Вы: " + studentId;
+        document.getElementById('room-info').innerText = "Вы: " + studentId;
 
         let framingChecked = false;
-        let hintTimeout;
 
         async function startStudent() {
-            document.getElementById('startBtn').disabled = true;
             document.getElementById('status').innerText = "Загрузка камеры...";
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 video.srcObject = stream;
 
-                // Показываем контур для проверки кадра
                 document.getElementById('framing-hint').style.display = 'flex';
 
                 const ws = new WebSocket(`wss://${window.location.host}/ws/${roomId}?role=student&t=${roomToken}&student_id=${encodeURIComponent(studentId)}`);
@@ -198,73 +187,12 @@
                         } else {
                             hintDiv.style.display = 'none';
                         }
-                    } catch (e) {
-                        // Игнорируем ошибки парсинга
-                    }
+                    } catch (e) {}
                 };
 
-                ws.onclose = (event) => {
-                    if (event.code === 1008) {
-                        document.getElementById('status').innerText = "Ошибка: Нет доступа к комнате";
-                        document.getElementById('status').style.color = "#dc3545";
-                    } else {
-                        document.getElementById('status').innerText = "Связь прервана";
-                        document.getElementById('status').style.color = "#ffc107";
-                    }
-                };
-                                // --- АУДИО WebRTC ---
-                const peerConnection = new RTCPeerConnection({
-                    iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
-                });
-
-                // Получаем микрофон
-                let localStream;
-                try {
-                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
-                } catch (e) {
-                    console.log("Микрофон не доступен:", e);
-                }
-
-                // Отправляем ICE-кандидатов
-                peerConnection.onicecandidate = (event) => {
-                    if (event.candidate) {
-                        ws.send(JSON.stringify({ type: "ice", candidate: event.candidate }));
-                    }
-                };
-
-                // Получаем аудио от инструктора
-                peerConnection.ontrack = (event) => {
-                    const remoteStream = event.streams[0];
-                    const audioEl = document.createElement("audio");
-                    audioEl.srcObject = remoteStream;
-                    audioEl.autoplay = true;
-                    document.body.appendChild(audioEl);
-                };
-
-                // Создаем Offer и отправляем
-                const offer = await peerConnection.createOffer();
-                await peerConnection.setLocalDescription(offer);
-                ws.send(JSON.stringify({ type: "offer", sdp: offer }));
-
-                // Обрабатываем входящие сигналы
-                ws.onmessage = async (event) => {
-                    const data = JSON.parse(event.data);
-                    
-                    if (data.type === "answer") {
-                        await peerConnection.setRemoteDescription(new RTCSessionDescription(data.sdp));
-                    } else if (data.type === "ice") {
-                        await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
-                    } else if (data.hints) {
-                        // Показываем подсказки (как раньше)
-                        const hintDiv = document.getElementById('student-hint');
-                        if (data.hints && data.hints.length > 0) {
-                            hintDiv.style.display = 'block';
-                            hintDiv.innerText = data.hints[0];
-                        } else {
-                            hintDiv.style.display = 'none';
-                        }
-                    }
+                ws.onclose = () => {
+                    document.getElementById('status').innerText = "Связь прервана";
+                    document.getElementById('status').style.color = "#ffc107";
                 };
 
                 const pose = new Pose({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}` });
@@ -272,13 +200,11 @@
 
                 pose.onResults((results) => {
                     if (results.poseLandmarks) {
-                        
-                        // Проверка кадра (видны ли плечи и колени)
+                        // Проверка кадра
                         if (!framingChecked) {
                             const leftShoulder = results.poseLandmarks[11];
                             const rightKnee = results.poseLandmarks[26];
                             
-                            // Если плечи и колени видны (visibility > 0.5), убираем подсказку
                             if (leftShoulder.visibility > 0.5 && rightKnee.visibility > 0.5) {
                                 document.getElementById('framing-hint').style.display = 'none';
                                 framingChecked = true;
@@ -336,6 +262,8 @@
                 }
             });
         }
+
+        window.onload = startStudent;
     </script>
 </body>
 </html>
