@@ -7,44 +7,24 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap');
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #000000;
-            color: #ffffff;
-            -webkit-font-smoothing: antialiased;
-        }
-        .gold-text {
-            color: #B8960C;
-        }
-        .gold-border {
-            border-color: #B8960C;
-        }
-        .gold-bg {
-            background-color: #B8960C;
-        }
-        /* Плавное появление при скролле (имитация) */
-        .fade-in {
-            animation: fadeIn 1.5s ease-in-out;
-        }
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
+        body { font-family: 'Inter', sans-serif; background-color: #000; color: #fff; -webkit-font-smoothing: antialiased; }
+        .gold-text { color: #B8960C; }
+        .gold-border { border-color: #B8960C; }
+        .gold-bg { background-color: #B8960C; }
     </style>
 </head>
 <body class="bg-black text-white min-h-screen flex flex-col">
 
-    <!-- Навигация (как в Gucci: черная полоса, белый логотип, тонкие шрифты) -->
+    <!-- Навигация -->
     <nav class="w-full border-b border-gray-800 py-6 px-8 flex justify-between items-center fixed top-0 bg-black/90 backdrop-blur-sm z-50">
         <div class="text-2xl font-light tracking-widest uppercase">Avatar Mode</div>
         <div class="space-x-8 text-sm tracking-wide text-gray-400">
-            <a href="/login" class="hover:text-white transition">Вход</a>
-            <a href="/register" class="text-white hover:gold-text transition">Начать</a>
+            <a href="/login" class="hover:text-white transition">Вход для инструктора</a>
         </div>
     </nav>
 
-    <!-- Главный экран (Hero) -->
-    <header class="flex-grow flex flex-col justify-center items-center text-center px-4 pt-32 pb-20 fade-in">
+    <!-- Главный экран -->
+    <header class="flex-grow flex flex-col justify-center items-center text-center px-4 pt-32 pb-20">
         <p class="text-xs tracking-[0.3em] uppercase gold-text mb-6">Private Online Studio</p>
         <h1 class="text-6xl md:text-8xl font-light leading-tight mb-8">
             Движение.<br>
@@ -54,12 +34,23 @@
             Инструктор видит вашу технику через 3D-аватар. Видео остается у вас. 
             Никакого стеснения. Только результат.
         </p>
-        <a href="/register" class="border border-white/30 px-12 py-4 text-sm tracking-widest uppercase hover:bg-white hover:text-black transition duration-500">
-            Попробовать
-        </a>
+
+        <!-- Два сценария -->
+        <div class="grid md:grid-cols-2 gap-6 max-w-2xl mx-auto w-full">
+            <a href="/dashboard" class="border border-gray-700 p-8 rounded-xl hover:border-gold-text hover:bg-zinc-900 transition text-left group">
+                <div class="text-3xl mb-4">🧑‍🏫</div>
+                <h3 class="text-xl font-bold mb-2 group-hover:gold-text transition">Я — Инструктор</h3>
+                <p class="text-gray-400 text-sm">Создать комнату, пригласить учеников, видеть их скелеты и подсказки.</p>
+            </a>
+            <a href="/student_info" class="border border-gray-700 p-8 rounded-xl hover:border-gold-text hover:bg-zinc-900 transition text-left group">
+                <div class="text-3xl mb-4">🧘</div>
+                <h3 class="text-xl font-bold mb-2 group-hover:gold-text transition">Я — Ученик</h3>
+                <p class="text-gray-400 text-sm">Войти по ссылке от инструктора, включить камеру и начать заниматься.</p>
+            </a>
+        </div>
     </header>
 
-    <!-- Блок "Как это работает" (Сдержанный, без иконок-эмодзи) -->
+    <!-- Блок "Как это работает" -->
     <section class="max-w-5xl mx-auto py-24 px-8 border-t border-gray-900">
         <h2 class="text-3xl font-light mb-16 text-center italic font-serif">The Experience</h2>
         <div class="grid md:grid-cols-3 gap-12 text-sm text-gray-400">
@@ -81,13 +72,13 @@
         </div>
     </section>
 
-    <!-- Блок с ценой (Строгий) -->
+    <!-- Блок с ценой -->
     <section class="py-24 text-center border-t border-gray-900">
-        <p class="text-xs tracking-[0.3em] uppercase text-gray-500 mb-4">Membership</p>
+        <p class="text-xs tracking-[0.3em] uppercase text-gray-500 mb-4">Membership для инструктора</p>
         <h2 class="text-5xl font-light mb-8">990 <span class="text-2xl gold-text">₽</span> / месяц</h2>
-        <p class="text-gray-400 mb-12 font-light">Неограниченные занятия. Любое количество учеников.</p>
+        <p class="text-gray-400 mb-12 font-light max-w-lg mx-auto">Неограниченное количество занятий и учеников. Мы не берем комиссию с ваших занятий.</p>
         <a href="/register" class="inline-block border border-gold-text gold-text px-12 py-4 text-sm tracking-widest uppercase hover:bg-[#B8960C] hover:text-black transition duration-500">
-            Выбрать тариф
+            Начать
         </a>
     </section>
 

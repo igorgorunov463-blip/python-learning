@@ -508,3 +508,6 @@ def progress_page(request: Request, student_name: str = ""):
         "best_exercise": best_exercise,
         "history": history
     })
+@app.get("/student_info", response_class=HTMLResponse)
+def student_info_page(request: Request):
+    return templates.TemplateResponse(request=request, name="student_info.html")

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Вход для ученика</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white flex items-center justify-center h-screen font-sans">
+    <div class="bg-zinc-900 p-10 rounded-2xl shadow-2xl text-center border border-zinc-800 max-w-md w-full">
+        <h1 class="text-3xl font-bold text-green-400 mb-4">Вы ученик?</h1>
+        <p class="text-zinc-300 mb-8">Чтобы начать занятие, вам нужна ссылка от инструктора. Вставьте её сюда:</p>
+        
+        <input type="text" id="joinLink" placeholder="Вставьте ссылку (https://.../join/room_...)" class="w-full p-3 mb-4 bg-zinc-800 rounded-lg text-white placeholder-zinc-500 border border-zinc-700">
+        
+        <button onclick="goToRoom()" class="w-full p-4 bg-blue-600 hover:bg-blue-500 rounded-lg font-bold text-xl transition">
+            Перейти к занятию
+        </button>
+    </div>
+
+    <script>
+        function goToRoom() {
+            const link = document.getElementById('joinLink').value.trim();
+            if (link.startsWith('http')) {
+                window.location.href = link;
+            } else {
+                alert("Пожалуйста, вставьте полную ссылку от инструктора.");
+            }
+        }
+    </script>
+</body>
+</html>
